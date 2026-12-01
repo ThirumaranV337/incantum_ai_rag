@@ -1,0 +1,75 @@
+[ 2026-12-01 18:00:41,892 ] 1084 httpx2 - INFO - HTTP Request: GET https://huggingface.co/api/models/sentence-transformers/all-mpnet-base-v2 "HTTP/1.1 200 OK"
+[ 2026-12-01 18:00:41,902 ] 1252 sentence_transformers.base.model - INFO - Loading SentenceTransformer model from sentence-transformers/all-mpnet-base-v2.
+[ 2026-12-01 18:00:43,060 ] 1084 httpx2 - INFO - HTTP Request: GET https://huggingface.co/api/models/sentence-transformers/all-mpnet-base-v2/tree/main/additional_chat_templates?recursive=false&expand=false "HTTP/1.1 404 Not Found"
+[ 2026-12-01 18:00:43,320 ] 1084 httpx2 - INFO - HTTP Request: GET https://huggingface.co/api/models/sentence-transformers/all-mpnet-base-v2/tree/main?recursive=true&expand=false "HTTP/1.1 200 OK"
+[ 2026-12-01 18:00:43,691 ] 1084 httpx2 - INFO - HTTP Request: HEAD https://huggingface.co/sentence-transformers/all-mpnet-base-v2/resolve/e8c3b32edf5434bc2275fc9bab85f82640a19130/2_Normalize/config.json "HTTP/1.1 404 Not Found"
+[ 2026-12-01 18:03:45,063 ] 87 main - INFO - request_id=ad19d9c6-9f64-44e1-864c-eb49bd3c2f49 started method=GET path=/docs
+[ 2026-12-01 18:03:45,071 ] 109 main - INFO - request_id=ad19d9c6-9f64-44e1-864c-eb49bd3c2f49 completed method=GET path=/docs status_code=200 duration_ms=10.80
+[ 2026-12-01 18:03:45,181 ] 87 main - INFO - request_id=12598404-81eb-4205-8f98-a4ff898ad656 started method=GET path=/openapi.json
+[ 2026-12-01 18:03:45,246 ] 109 main - INFO - request_id=12598404-81eb-4205-8f98-a4ff898ad656 completed method=GET path=/openapi.json status_code=200 duration_ms=65.47
+[ 2026-12-01 18:04:02,478 ] 87 main - INFO - request_id=77d2c196-0cb1-4b93-b8eb-2fe87e2fe175 started method=GET path=/health
+[ 2026-12-01 18:04:02,491 ] 145 main - INFO - request_id=77d2c196-0cb1-4b93-b8eb-2fe87e2fe175 health check ok vector_count=134
+[ 2026-12-01 18:04:02,491 ] 109 main - INFO - request_id=77d2c196-0cb1-4b93-b8eb-2fe87e2fe175 completed method=GET path=/health status_code=200 duration_ms=12.50
+[ 2026-12-01 18:04:12,088 ] 87 main - INFO - request_id=98957b90-aebf-4ecb-a840-5d6d6d4ef5e6 started method=GET path=/health
+[ 2026-12-01 18:04:12,090 ] 145 main - INFO - request_id=98957b90-aebf-4ecb-a840-5d6d6d4ef5e6 health check ok vector_count=134
+[ 2026-12-01 18:04:12,090 ] 109 main - INFO - request_id=98957b90-aebf-4ecb-a840-5d6d6d4ef5e6 completed method=GET path=/health status_code=200 duration_ms=2.37
+[ 2026-12-01 18:04:15,020 ] 87 main - INFO - request_id=0ec0dfa2-ac75-4b22-9d6d-db19dd7a6c2d started method=GET path=/health
+[ 2026-12-01 18:04:15,022 ] 145 main - INFO - request_id=0ec0dfa2-ac75-4b22-9d6d-db19dd7a6c2d health check ok vector_count=134
+[ 2026-12-01 18:04:15,023 ] 109 main - INFO - request_id=0ec0dfa2-ac75-4b22-9d6d-db19dd7a6c2d completed method=GET path=/health status_code=200 duration_ms=2.71
+[ 2026-12-01 18:04:16,139 ] 87 main - INFO - request_id=005430fa-5d09-47fb-a887-5db9ca9e61c8 started method=GET path=/health
+[ 2026-12-01 18:04:16,140 ] 145 main - INFO - request_id=005430fa-5d09-47fb-a887-5db9ca9e61c8 health check ok vector_count=134
+[ 2026-12-01 18:04:16,141 ] 109 main - INFO - request_id=005430fa-5d09-47fb-a887-5db9ca9e61c8 completed method=GET path=/health status_code=200 duration_ms=2.46
+[ 2026-12-01 18:04:16,768 ] 87 main - INFO - request_id=6008b1a1-35c3-41f6-bda4-61cc6cfa8348 started method=GET path=/health
+[ 2026-12-01 18:04:16,770 ] 145 main - INFO - request_id=6008b1a1-35c3-41f6-bda4-61cc6cfa8348 health check ok vector_count=134
+[ 2026-12-01 18:04:16,770 ] 109 main - INFO - request_id=6008b1a1-35c3-41f6-bda4-61cc6cfa8348 completed method=GET path=/health status_code=200 duration_ms=2.29
+[ 2026-12-01 18:04:16,932 ] 87 main - INFO - request_id=7c2df2cb-0a23-4b2e-9c70-12ee775838c2 started method=GET path=/health
+[ 2026-12-01 18:04:16,933 ] 145 main - INFO - request_id=7c2df2cb-0a23-4b2e-9c70-12ee775838c2 health check ok vector_count=134
+[ 2026-12-01 18:04:16,933 ] 109 main - INFO - request_id=7c2df2cb-0a23-4b2e-9c70-12ee775838c2 completed method=GET path=/health status_code=200 duration_ms=1.82
+[ 2026-12-01 18:04:17,099 ] 87 main - INFO - request_id=ede24992-5761-446a-a840-45b6814afbf6 started method=GET path=/health
+[ 2026-12-01 18:04:17,101 ] 145 main - INFO - request_id=ede24992-5761-446a-a840-45b6814afbf6 health check ok vector_count=134
+[ 2026-12-01 18:04:17,101 ] 109 main - INFO - request_id=ede24992-5761-446a-a840-45b6814afbf6 completed method=GET path=/health status_code=200 duration_ms=2.71
+[ 2026-12-01 18:04:17,262 ] 87 main - INFO - request_id=299cd813-e6a4-4c51-8cfc-e88c5c389754 started method=GET path=/health
+[ 2026-12-01 18:04:17,263 ] 145 main - INFO - request_id=299cd813-e6a4-4c51-8cfc-e88c5c389754 health check ok vector_count=134
+[ 2026-12-01 18:04:17,265 ] 109 main - INFO - request_id=299cd813-e6a4-4c51-8cfc-e88c5c389754 completed method=GET path=/health status_code=200 duration_ms=2.46
+[ 2026-12-01 18:04:17,419 ] 87 main - INFO - request_id=f5a406eb-a63c-4cf9-867b-ff115ad91276 started method=GET path=/health
+[ 2026-12-01 18:04:17,421 ] 145 main - INFO - request_id=f5a406eb-a63c-4cf9-867b-ff115ad91276 health check ok vector_count=134
+[ 2026-12-01 18:04:17,422 ] 109 main - INFO - request_id=f5a406eb-a63c-4cf9-867b-ff115ad91276 completed method=GET path=/health status_code=200 duration_ms=2.21
+[ 2026-12-01 18:04:17,599 ] 87 main - INFO - request_id=d05b3878-5f59-4094-8f5b-a1395da63580 started method=GET path=/health
+[ 2026-12-01 18:04:17,601 ] 145 main - INFO - request_id=d05b3878-5f59-4094-8f5b-a1395da63580 health check ok vector_count=134
+[ 2026-12-01 18:04:17,602 ] 109 main - INFO - request_id=d05b3878-5f59-4094-8f5b-a1395da63580 completed method=GET path=/health status_code=200 duration_ms=3.15
+[ 2026-12-01 18:04:17,764 ] 87 main - INFO - request_id=6780e2bb-7216-4711-a93c-53def91d9535 started method=GET path=/health
+[ 2026-12-01 18:04:17,767 ] 145 main - INFO - request_id=6780e2bb-7216-4711-a93c-53def91d9535 health check ok vector_count=134
+[ 2026-12-01 18:04:17,767 ] 109 main - INFO - request_id=6780e2bb-7216-4711-a93c-53def91d9535 completed method=GET path=/health status_code=200 duration_ms=3.11
+[ 2026-12-01 18:04:17,921 ] 87 main - INFO - request_id=a59d0b68-38fa-41e6-af7a-7d9d3cc680cc started method=GET path=/health
+[ 2026-12-01 18:04:17,923 ] 145 main - INFO - request_id=a59d0b68-38fa-41e6-af7a-7d9d3cc680cc health check ok vector_count=134
+[ 2026-12-01 18:04:17,924 ] 109 main - INFO - request_id=a59d0b68-38fa-41e6-af7a-7d9d3cc680cc completed method=GET path=/health status_code=200 duration_ms=3.12
+[ 2026-12-01 18:04:18,084 ] 87 main - INFO - request_id=90ad52c4-8e5a-4900-9acd-f68a82525340 started method=GET path=/health
+[ 2026-12-01 18:04:18,087 ] 145 main - INFO - request_id=90ad52c4-8e5a-4900-9acd-f68a82525340 health check ok vector_count=134
+[ 2026-12-01 18:04:18,087 ] 109 main - INFO - request_id=90ad52c4-8e5a-4900-9acd-f68a82525340 completed method=GET path=/health status_code=200 duration_ms=2.98
+[ 2026-12-01 18:04:18,255 ] 87 main - INFO - request_id=70c6dd8d-cc8a-44a4-9cb0-3dbfe8fae23e started method=GET path=/health
+[ 2026-12-01 18:04:18,256 ] 145 main - INFO - request_id=70c6dd8d-cc8a-44a4-9cb0-3dbfe8fae23e health check ok vector_count=134
+[ 2026-12-01 18:04:18,256 ] 109 main - INFO - request_id=70c6dd8d-cc8a-44a4-9cb0-3dbfe8fae23e completed method=GET path=/health status_code=200 duration_ms=1.65
+[ 2026-12-01 18:04:18,413 ] 87 main - INFO - request_id=4ae3f606-8d82-4166-b172-15c795bd6f25 started method=GET path=/health
+[ 2026-12-01 18:04:18,415 ] 145 main - INFO - request_id=4ae3f606-8d82-4166-b172-15c795bd6f25 health check ok vector_count=134
+[ 2026-12-01 18:04:18,415 ] 109 main - INFO - request_id=4ae3f606-8d82-4166-b172-15c795bd6f25 completed method=GET path=/health status_code=200 duration_ms=3.05
+[ 2026-12-01 18:04:18,584 ] 87 main - INFO - request_id=beb5d914-6ab8-45b7-8350-7ae0d3195cc9 started method=GET path=/health
+[ 2026-12-01 18:04:18,585 ] 145 main - INFO - request_id=beb5d914-6ab8-45b7-8350-7ae0d3195cc9 health check ok vector_count=134
+[ 2026-12-01 18:04:18,586 ] 109 main - INFO - request_id=beb5d914-6ab8-45b7-8350-7ae0d3195cc9 completed method=GET path=/health status_code=200 duration_ms=3.00
+[ 2026-12-01 18:04:18,756 ] 87 main - INFO - request_id=a2d8dfd2-19ea-49c6-a0d3-53dda5aab0c7 started method=GET path=/health
+[ 2026-12-01 18:04:18,757 ] 145 main - INFO - request_id=a2d8dfd2-19ea-49c6-a0d3-53dda5aab0c7 health check ok vector_count=134
+[ 2026-12-01 18:04:18,759 ] 109 main - INFO - request_id=a2d8dfd2-19ea-49c6-a0d3-53dda5aab0c7 completed method=GET path=/health status_code=200 duration_ms=2.86
+[ 2026-12-01 18:04:18,932 ] 87 main - INFO - request_id=47dc69f2-f5f4-4d2e-a395-7abc99782168 started method=GET path=/health
+[ 2026-12-01 18:04:18,934 ] 145 main - INFO - request_id=47dc69f2-f5f4-4d2e-a395-7abc99782168 health check ok vector_count=134
+[ 2026-12-01 18:04:18,935 ] 109 main - INFO - request_id=47dc69f2-f5f4-4d2e-a395-7abc99782168 completed method=GET path=/health status_code=200 duration_ms=2.58
+[ 2026-12-01 18:04:19,099 ] 87 main - INFO - request_id=db2913b0-9e96-456f-b8db-d9fc8000c1e3 started method=GET path=/health
+[ 2026-12-01 18:04:19,102 ] 145 main - INFO - request_id=db2913b0-9e96-456f-b8db-d9fc8000c1e3 health check ok vector_count=134
+[ 2026-12-01 18:04:19,102 ] 109 main - INFO - request_id=db2913b0-9e96-456f-b8db-d9fc8000c1e3 completed method=GET path=/health status_code=200 duration_ms=3.46
+[ 2026-12-01 18:04:19,256 ] 87 main - INFO - request_id=ce314453-14ee-4928-b885-6e0844f229f0 started method=GET path=/health
+[ 2026-12-01 18:04:19,258 ] 145 main - INFO - request_id=ce314453-14ee-4928-b885-6e0844f229f0 health check ok vector_count=134
+[ 2026-12-01 18:04:19,258 ] 109 main - INFO - request_id=ce314453-14ee-4928-b885-6e0844f229f0 completed method=GET path=/health status_code=200 duration_ms=3.13
+[ 2026-12-01 18:04:19,423 ] 87 main - INFO - request_id=ebd42985-1130-4d23-9768-faf6d2a69e2f started method=GET path=/health
+[ 2026-12-01 18:04:19,425 ] 145 main - INFO - request_id=ebd42985-1130-4d23-9768-faf6d2a69e2f health check ok vector_count=134
+[ 2026-12-01 18:04:19,426 ] 109 main - INFO - request_id=ebd42985-1130-4d23-9768-faf6d2a69e2f completed method=GET path=/health status_code=200 duration_ms=2.35
+[ 2026-12-01 18:04:19,638 ] 87 main - INFO - request_id=df1a0ff6-c42c-4eac-b857-d13a9a39fa6f started method=GET path=/health
+[ 2026-12-01 18:04:19,640 ] 145 main - INFO - request_id=df1a0ff6-c42c-4eac-b857-d13a9a39fa6f health check ok vector_count=134
+[ 2026-12-01 18:04:19,640 ] 109 main - INFO - request_id=df1a0ff6-c42c-4eac-b857-d13a9a39fa6f completed method=GET path=/health status_code=200 duration_ms=2.11

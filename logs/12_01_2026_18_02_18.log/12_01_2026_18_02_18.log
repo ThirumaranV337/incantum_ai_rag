@@ -1,0 +1,17 @@
+[ 2026-12-01 18:02:30,654 ] 3678 huggingface_hub.hf_api - WARNING - Could not reach the Hub (Cannot reach https://huggingface.co/api/models/sentence-transformers/all-mpnet-base-v2: offline mode is enabled. To disable it, please unset the `HF_HUB_OFFLINE` environment variable.). Using cached commit hash for 'sentence-transformers/all-mpnet-base-v2'.
+[ 2026-12-01 18:02:30,657 ] 1252 sentence_transformers.base.model - INFO - Loading SentenceTransformer model from sentence-transformers/all-mpnet-base-v2.
+[ 2026-12-01 18:03:15,810 ] 87 main - INFO - request_id=7d9431b1-2b97-4292-9650-b57ba0d6d557 started method=GET path=/
+[ 2026-12-01 18:03:15,813 ] 109 main - INFO - request_id=7d9431b1-2b97-4292-9650-b57ba0d6d557 completed method=GET path=/ status_code=200 duration_ms=3.81
+[ 2026-12-01 18:03:15,836 ] 87 main - INFO - request_id=ed70274a-ec56-4764-8477-af0d70ca867d started method=GET path=/
+[ 2026-12-01 18:03:15,837 ] 109 main - INFO - request_id=ed70274a-ec56-4764-8477-af0d70ca867d completed method=GET path=/ status_code=200 duration_ms=0.58
+[ 2026-12-01 18:03:15,839 ] 87 main - INFO - request_id=0a5edcb9-6f3c-4982-a886-e1f270bdb411 started method=GET path=/health
+[ 2026-12-01 18:03:15,841 ] 145 main - INFO - request_id=0a5edcb9-6f3c-4982-a886-e1f270bdb411 health check ok vector_count=134
+[ 2026-12-01 18:03:15,845 ] 109 main - INFO - request_id=0a5edcb9-6f3c-4982-a886-e1f270bdb411 completed method=GET path=/health status_code=200 duration_ms=5.56
+[ 2026-12-01 18:03:15,856 ] 87 main - INFO - request_id=2c365839-c208-4a27-aca8-f350e7dc3127 started method=GET path=/docs
+[ 2026-12-01 18:03:15,857 ] 109 main - INFO - request_id=2c365839-c208-4a27-aca8-f350e7dc3127 completed method=GET path=/docs status_code=200 duration_ms=0.66
+[ 2026-12-01 18:03:15,859 ] 87 main - INFO - request_id=ef0ffe4c-eb8b-424c-a65b-894363181902 started method=POST path=/ask/
+[ 2026-12-01 18:03:15,861 ] 25 routes.ask_router - INFO - request_id=ef0ffe4c-eb8b-424c-a65b-894363181902 processing /ask/ question_len=20
+[ 2026-12-01 18:03:15,964 ] 109 main - INFO - request_id=ef0ffe4c-eb8b-424c-a65b-894363181902 completed method=POST path=/ask/ status_code=200 duration_ms=105.61
+[ 2026-12-01 18:03:15,967 ] 87 main - INFO - request_id=37239205-673f-4570-a7d0-79b287a5ded0 started method=POST path=/ask/
+[ 2026-12-01 18:03:15,967 ] 22 routes.ask_router - WARNING - request_id=37239205-673f-4570-a7d0-79b287a5ded0 invalid empty question
+[ 2026-12-01 18:03:15,967 ] 109 main - INFO - request_id=37239205-673f-4570-a7d0-79b287a5ded0 completed method=POST path=/ask/ status_code=422 duration_ms=0.95
