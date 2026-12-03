@@ -1,15 +1,17 @@
 
+import os
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from logger.logger import logging
 from model.health_models import HealthResponse
 from rag_components.data_ingestion import DocumentIngestion
-from routes.ask_router import router as ask_router
+from routes.ask_router import IdempotencyStore, router as ask_router
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +78,22 @@ app = FastAPI(
     description="Incantum AI Company RAG API",
     lifespan=lifespan
 )
+
+raw_origins = os.getenv("ALLOWED_ORIGINS", "").strip()
+allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+cors_kwargs: dict[str, object] = {
+    "allow_methods": ["GET", "POST", "OPTIONS"],
+    "allow_headers": ["Content-Type", "Idempotency-Key", "X-Request-ID"],
+    "expose_headers": ["X-Request-ID"],
+}
+if allowed_origins:
+    cors_kwargs["allow_origins"] = allowed_origins
+else:
+    cors_kwargs["allow_origins"] = []
+    cors_kwargs["allow_origin_regex"] = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+app.add_middleware(CORSMiddleware, **cors_kwargs)
+app.state.idempotency_store = IdempotencyStore()
 
 
 @app.middleware("http")

@@ -15,3 +15,11 @@ wheels/
 #ignoring the agents
 agents/
 specs/
+
+vector_db/
+
+Review/
+
+logs/
+
+docs/
