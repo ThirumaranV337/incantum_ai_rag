@@ -18,8 +18,10 @@ specs/
 
 vector_db/
 
+data/
+
 Review/
 
 logs/
-
+git
 docs/

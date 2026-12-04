@@ -1,0 +1,186 @@
+export type HealthState =
+  | { status: "loading"; label: string }
+  | { status: "ok"; label: string }
+  | { status: "error"; label: string };
+
+export interface HealthApiResponse {
+  status?: string;
+  request_id?: string;
+  vectorstore_ready?: boolean;
+  collection?: string;
+  vector_count?: number;
+  detail?: string;
+}
+
+export interface ParsedSseFrame {
+  event: string;
+  data: {
+    request_id?: string;
+    content?: string;
+    detail?: string;
+    status_code?: number;
+  };
+}
+
+export interface StreamAskOptions {
+  baseUrl?: string;
+  question: string;
+  idempotencyKey: string;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+  onToken: (content: string) => void;
+  onDone: (requestId?: string) => void;
+  onError: (detail: string, requestId?: string) => void;
+}
+
+export const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
+
+export function getApiBaseUrl(envBaseUrl?: string): string {
+  const candidate =
+    envBaseUrl !== undefined
+      ? envBaseUrl
+      : typeof process !== "undefined"
+      ? process.env.NEXT_PUBLIC_API_BASE_URL
+      : undefined;
+  const trimmed = candidate?.trim().replace(/\/+$/, "");
+  return trimmed || DEFAULT_API_BASE_URL;
+}
+
+export function createId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function parseSseFrame(rawFrame: string): ParsedSseFrame | null {
+  let eventName = "message";
+  const dataLines: string[] = [];
+
+  for (const line of rawFrame.split("\n")) {
+    if (line.startsWith("event:")) {
+      eventName = line.slice(6).trim();
+    } else if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trim());
+    }
+  }
+
+  if (dataLines.length === 0) {
+    return null;
+  }
+
+  return {
+    event: eventName,
+    data: JSON.parse(dataLines.join("\n")) as ParsedSseFrame["data"],
+  };
+}
+
+export async function fetchHealthStatus(
+  baseUrl: string = getApiBaseUrl(),
+  fetchImpl: typeof fetch = fetch
+): Promise<HealthState> {
+  try {
+    const res = await fetchImpl(`${baseUrl}/health`);
+    const data = (await res.json()) as HealthApiResponse;
+    if (!res.ok) {
+      return {
+        status: "error",
+        label: data?.detail || `Unavailable (${res.status})`,
+      };
+    }
+    const collection = data.collection || "incantum_company";
+    const count = data.vector_count ?? 0;
+    return {
+      status: "ok",
+      label: `Ready (${collection} · ${count} chunks)`,
+    };
+  } catch {
+    return { status: "error", label: "Backend offline" };
+  }
+}
+
+export async function streamAskQuestion({
+  baseUrl = getApiBaseUrl(),
+  question,
+  idempotencyKey,
+  signal,
+  fetchImpl = fetch,
+  onToken,
+  onDone,
+  onError,
+}: StreamAskOptions): Promise<void> {
+  const query = new URLSearchParams({ question }).toString();
+  const response = await fetchImpl(`${baseUrl}/ask/?${query}`, {
+    method: "POST",
+    headers: {
+      "Idempotency-Key": idempotencyKey,
+    },
+    signal,
+  });
+
+  const headerRequestId = response.headers.get("X-Request-ID") ?? undefined;
+
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`;
+    try {
+      const errBody = (await response.json()) as { detail?: string };
+      if (errBody?.detail) {
+        detail = errBody.detail;
+      }
+    } catch {
+      // keep status message
+    }
+    onError(detail, headerRequestId);
+    return;
+  }
+
+  if (!response.body) {
+    throw new Error("Streaming response body is unavailable.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let sawTerminalEvent = false;
+
+  const handleFrame = (frame: ParsedSseFrame | null) => {
+    if (!frame) return;
+
+    if (frame.event === "token" && typeof frame.data.content === "string") {
+      onToken(frame.data.content);
+    } else if (frame.event === "done") {
+      sawTerminalEvent = true;
+      onDone(frame.data.request_id || headerRequestId);
+    } else if (frame.event === "error") {
+      sawTerminalEvent = true;
+      onError(
+        frame.data.detail || "LLM streaming failed",
+        frame.data.request_id || headerRequestId
+      );
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+
+    for (const rawFrame of frames) {
+      if (rawFrame.trim()) {
+        handleFrame(parseSseFrame(rawFrame));
+      }
+    }
+  }
+
+  buffer += decoder.decode().replace(/\r\n/g, "\n");
+  if (buffer.trim()) {
+    handleFrame(parseSseFrame(buffer));
+  }
+
+  if (!sawTerminalEvent) {
+    onDone(headerRequestId);
+  }
+}
