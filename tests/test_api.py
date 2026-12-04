@@ -1,24 +1,68 @@
+import asyncio
+import json
+import os
 from types import SimpleNamespace
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from database import get_session
 import main
-from routes.ask_router import IdempotencyStore, ask_question
+from model.idempotency_models import IdempotencyRecord, utcnow
+import routes.ask_router as ask_router
+from routes.ask_router import ask_question
+
+
+class _FakeSession:
+    """In-memory session double for testing /ask/ idempotency without a live DB."""
+
+    def __init__(self, records: dict[str, IdempotencyRecord]) -> None:
+        self._records = records
+
+    def get(self, model: type[IdempotencyRecord], key: str) -> IdempotencyRecord | None:
+        return self._records.get(key)
+
+
+def _parse_sse(raw_body: str) -> list[tuple[str, dict]]:
+    """Parse raw SSE text into a list of (event_name, parsed_json_data) tuples."""
+    events: list[tuple[str, dict]] = []
+    for block in raw_body.strip().split("\n\n"):
+        if not block.strip():
+            continue
+        event_name = ""
+        data_lines: list[str] = []
+        for line in block.splitlines():
+            if line.startswith("event:"):
+                event_name = line[len("event:") :].strip()
+            elif line.startswith("data:"):
+                data_lines.append(line[len("data:") :].strip())
+        events.append((event_name, json.loads("\n".join(data_lines))))
+    return events
+
+
+async def _async_chunk_iter(chunks: list[SimpleNamespace]):
+    for chunk in chunks:
+        yield chunk
+
+
+async def _async_failing_chunk_iter():
+    yield SimpleNamespace(content="Partial ")
+    raise RuntimeError("stream interrupted")
 
 
 class TestAskAndHealthAPI(unittest.TestCase):
-    """Unit tests for GET /health, POST /ask/, CORS, idempotency, and logging."""
+    """Unit tests for GET /health, POST /ask/ SSE streaming, CORS, idempotency, and logging."""
 
     def setUp(self) -> None:
         self._orig_vectorstore = getattr(main.app.state, "vectorstore", None)
-        self._orig_idem_store = getattr(main.app.state, "idempotency_store", None)
+        self._orig_overrides = dict(main.app.dependency_overrides)
 
         self.mock_retriever = MagicMock()
         self.mock_retriever.invoke.return_value = [
-            SimpleNamespace(page_content=f"chunk-{idx}") for idx in range(4)
+            SimpleNamespace(page_content=f"chunk-{idx}", metadata={"page": idx + 1})
+            for idx in range(4)
         ]
 
         self.mock_collection = MagicMock()
@@ -28,13 +72,64 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.mock_vectorstore._collection = self.mock_collection
         self.mock_vectorstore.as_retriever.return_value = self.mock_retriever
 
+        self.mock_llm = MagicMock()
+        self.mock_llm.astream.side_effect = lambda _messages: _async_chunk_iter(
+            [
+                SimpleNamespace(content="Incantum AI "),
+                SimpleNamespace(content=""),
+                SimpleNamespace(content="builds enterprise software."),
+            ]
+        )
+
+        self.records: dict[str, IdempotencyRecord] = {}
+
+        def _fake_claim(_session: _FakeSession, key: str, request_hash: str) -> bool:
+            if key in self.records:
+                return False
+            now = utcnow()
+            self.records[key] = IdempotencyRecord(
+                key=key,
+                request_hash=request_hash,
+                status="in_progress",
+                response_body=None,
+                created_at=now,
+                expires_at=now + ask_router.IDEMPOTENCY_TTL,
+            )
+            return True
+
+        def _fake_complete(_session: _FakeSession, key: str, response) -> None:
+            record = self.records.get(key)
+            if record is not None:
+                record.status = "completed"
+                record.response_body = response.model_dump()
+
+        def _fake_release(_session: _FakeSession, key: str) -> None:
+            self.records.pop(key, None)
+
+        self.mock_chat_cls = MagicMock(return_value=self.mock_llm)
+        self._patchers = [
+            patch.dict(os.environ, {"GROQ_API": "test-groq-api-key"}, clear=False),
+            patch.object(ask_router, "ChatOpenAI", self.mock_chat_cls),
+            patch.object(ask_router, "claim_key", side_effect=_fake_claim),
+            patch.object(ask_router, "complete_key", side_effect=_fake_complete),
+            patch.object(ask_router, "release_key", side_effect=_fake_release),
+        ]
+        for patcher in self._patchers:
+            patcher.start()
+
+        def _override_get_session():
+            yield _FakeSession(self.records)
+
+        main.app.dependency_overrides[get_session] = _override_get_session
         main.app.state.vectorstore = self.mock_vectorstore
-        main.app.state.idempotency_store = IdempotencyStore()
         self.client = TestClient(main.app)
 
     def tearDown(self) -> None:
+        for patcher in reversed(self._patchers):
+            patcher.stop()
+        main.app.dependency_overrides.clear()
+        main.app.dependency_overrides.update(self._orig_overrides)
         main.app.state.vectorstore = self._orig_vectorstore
-        main.app.state.idempotency_store = self._orig_idem_store
 
     def test_health_ok(self) -> None:
         response = self.client.get("/health")
@@ -65,20 +160,53 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.assertTrue(response.headers.get("X-Request-ID"))
         self.assertEqual(response.json()["detail"], "Vectorstore unavailable")
 
-    def test_ask_valid_question_returns_request_id_and_status_code_only(self) -> None:
+    def test_ask_streams_sse_tokens_and_configures_groq_chat_openai(self) -> None:
         response = self.client.post("/ask/", params={"question": "What is Incantum AI?"})
         self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.headers.get("content-type", "").startswith("text/event-stream"))
+        self.assertEqual(response.headers.get("cache-control"), "no-cache")
 
         header_rid = response.headers.get("X-Request-ID")
         self.assertTrue(header_rid)
 
-        body = response.json()
-        self.assertEqual(set(body.keys()), {"request_id", "status_code"})
-        self.assertEqual(body["request_id"], header_rid)
-        self.assertEqual(body["status_code"], 200)
-
         self.mock_vectorstore.as_retriever.assert_called_once_with(search_kwargs={"k": 4})
         self.mock_retriever.invoke.assert_called_once_with("What is Incantum AI?")
+
+        self.mock_chat_cls.assert_called_once_with(
+            model="openai/gpt-oss-120b",
+            base_url="https://api.groq.com/openai/v1",
+            api_key="test-groq-api-key",
+            streaming=True,
+        )
+
+        self.mock_llm.astream.assert_called_once()
+        messages = self.mock_llm.astream.call_args.args[0]
+        self.assertEqual(len(messages), 2)
+        for idx in range(4):
+            self.assertIn(f"chunk-{idx}", messages[0].content)
+        self.assertEqual(messages[1].content, "What is Incantum AI?")
+
+        events = _parse_sse(response.text)
+        self.assertEqual(
+            events,
+            [
+                ("token", {"request_id": header_rid, "content": "Incantum AI "}),
+                ("token", {"request_id": header_rid, "content": "builds enterprise software."}),
+                ("done", {"request_id": header_rid, "status_code": 200}),
+            ],
+        )
+
+    def test_ask_missing_groq_api_returns_500_and_releases_key(self) -> None:
+        headers = {"Idempotency-Key": "unit-key-no-api"}
+        with patch.dict(os.environ, {"GROQ_API": ""}, clear=False):
+            response = self.client.post(
+                "/ask/",
+                params={"question": "What is Incantum AI?"},
+                headers=headers,
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["detail"], "GROQ_API is not configured")
+        self.assertNotIn("unit-key-no-api", self.records)
 
     def test_ask_invalid_questions_return_422(self) -> None:
         for params in ({}, {"question": ""}, {"question": "   "}):
@@ -88,23 +216,32 @@ class TestAskAndHealthAPI(unittest.TestCase):
                 self.assertTrue(response.headers.get("X-Request-ID"))
                 self.assertEqual(response.json()["detail"], "Question must not be empty")
         self.mock_retriever.invoke.assert_not_called()
+        self.mock_chat_cls.assert_not_called()
 
     def test_ask_missing_request_id_returns_500(self) -> None:
         fake_request = SimpleNamespace(
             state=SimpleNamespace(),
             app=SimpleNamespace(state=SimpleNamespace(vectorstore=self.mock_vectorstore)),
         )
-        coro = ask_question(fake_request, question="What is Incantum AI?")
         with self.assertRaises(HTTPException) as ctx:
-            coro.send(None)
+            asyncio.run(ask_question(fake_request, question="What is Incantum AI?"))
         self.assertEqual(ctx.exception.status_code, 500)
         self.assertEqual(ctx.exception.detail, "Missing request ID")
 
-    def test_ask_idempotency_replay_returns_cached_response(self) -> None:
+    def test_ask_idempotency_replay_streams_cached_response(self) -> None:
         headers = {"Idempotency-Key": "unit-key-1"}
         first = self.client.post("/ask/", params={"question": "What is Incantum AI?"}, headers=headers)
         self.assertEqual(first.status_code, 200)
-        first_body = first.json()
+        first_rid = first.headers.get("X-Request-ID")
+        self.assertTrue(first_rid)
+        self.assertEqual(
+            self.records["unit-key-1"].response_body,
+            {
+                "request_id": first_rid,
+                "status_code": 200,
+                "answer": "Incantum AI builds enterprise software.",
+            },
+        )
 
         second = self.client.post(
             "/ask/",
@@ -112,9 +249,17 @@ class TestAskAndHealthAPI(unittest.TestCase):
             headers=headers,
         )
         self.assertEqual(second.status_code, 200)
-        self.assertEqual(second.json(), first_body)
+        self.assertTrue(second.headers.get("content-type", "").startswith("text/event-stream"))
         self.assertTrue(second.headers.get("X-Request-ID"))
+        self.assertEqual(
+            _parse_sse(second.text),
+            [
+                ("token", {"request_id": first_rid, "content": "Incantum AI builds enterprise software."}),
+                ("done", {"request_id": first_rid, "status_code": 200}),
+            ],
+        )
         self.mock_retriever.invoke.assert_called_once()
+        self.mock_chat_cls.assert_called_once()
 
     def test_ask_idempotency_conflict_returns_409(self) -> None:
         headers = {"Idempotency-Key": "unit-key-2"}
@@ -132,6 +277,109 @@ class TestAskAndHealthAPI(unittest.TestCase):
             "Idempotency-Key already used with a different question",
         )
         self.mock_retriever.invoke.assert_called_once()
+
+    def test_ask_idempotency_in_progress_returns_409(self) -> None:
+        now = utcnow()
+        self.records["unit-key-inflight"] = IdempotencyRecord(
+            key="unit-key-inflight",
+            request_hash=ask_router.sha256(b"What is Incantum AI?").hexdigest(),
+            status="in_progress",
+            response_body=None,
+            created_at=now,
+            expires_at=now + ask_router.IDEMPOTENCY_TTL,
+        )
+        response = self.client.post(
+            "/ask/",
+            params={"question": "What is Incantum AI?"},
+            headers={"Idempotency-Key": "unit-key-inflight"},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.json()["detail"],
+            "A request with this Idempotency-Key is still being processed",
+        )
+
+    def test_ask_idempotency_too_long_returns_422(self) -> None:
+        headers = {"Idempotency-Key": "x" * 256}
+        response = self.client.post(
+            "/ask/",
+            params={"question": "What is Incantum AI?"},
+            headers=headers,
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"], "Idempotency-Key must be at most 255 characters")
+        self.mock_retriever.invoke.assert_not_called()
+
+    def test_ask_idempotency_retrieval_failure_releases_key_for_retry(self) -> None:
+        headers = {"Idempotency-Key": "unit-key-fail"}
+        self.mock_retriever.invoke.side_effect = [
+            RuntimeError("temporary failure"),
+            [SimpleNamespace(page_content="chunk-0")],
+        ]
+
+        failed = self.client.post(
+            "/ask/",
+            params={"question": "What is Incantum AI?"},
+            headers=headers,
+        )
+        self.assertEqual(failed.status_code, 500)
+        self.assertNotIn("unit-key-fail", self.records)
+
+        retried = self.client.post(
+            "/ask/",
+            params={"question": "What is Incantum AI?"},
+            headers=headers,
+        )
+        self.assertEqual(retried.status_code, 200)
+        self.assertIn("unit-key-fail", self.records)
+        self.assertEqual(self.records["unit-key-fail"].status, "completed")
+
+    def test_ask_streaming_error_emits_error_event_and_releases_key(self) -> None:
+        headers = {"Idempotency-Key": "unit-key-stream-fail"}
+        self.mock_llm.astream.side_effect = [
+            _async_failing_chunk_iter(),
+            _async_chunk_iter([SimpleNamespace(content="Recovered answer.")]),
+        ]
+
+        failed = self.client.post(
+            "/ask/",
+            params={"question": "What is Incantum AI?"},
+            headers=headers,
+        )
+        self.assertEqual(failed.status_code, 200)
+        failed_rid = failed.headers.get("X-Request-ID")
+        self.assertNotIn("unit-key-stream-fail", self.records)
+        self.assertEqual(
+            _parse_sse(failed.text),
+            [
+                ("token", {"request_id": failed_rid, "content": "Partial "}),
+                (
+                    "error",
+                    {
+                        "request_id": failed_rid,
+                        "detail": "LLM streaming failed",
+                        "status_code": 500,
+                    },
+                ),
+            ],
+        )
+
+        retried = self.client.post(
+            "/ask/",
+            params={"question": "What is Incantum AI?"},
+            headers=headers,
+        )
+        self.assertEqual(retried.status_code, 200)
+        retried_rid = retried.headers.get("X-Request-ID")
+        self.assertIn("unit-key-stream-fail", self.records)
+        self.assertEqual(self.records["unit-key-stream-fail"].status, "completed")
+        self.assertEqual(
+            _parse_sse(retried.text),
+            [
+                ("token", {"request_id": retried_rid, "content": "Recovered answer."}),
+                ("done", {"request_id": retried_rid, "status_code": 200}),
+            ],
+        )
 
     def test_cors_allows_localhost_and_exposes_request_id(self) -> None:
         preflight = self.client.options(
@@ -175,6 +423,25 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.assertIn(ask_resp.headers["X-Request-ID"], combined)
         self.assertIn("health check ok", combined)
         self.assertIn("retrieved_count=4", combined)
+
+    def test_home_keeps_json_status_message(self) -> None:
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"message": "Incantum AI RAG API is running"})
+
+    def test_ui_serves_streaming_chat_html_and_css(self) -> None:
+        ui_resp = self.client.get("/ui")
+        self.assertEqual(ui_resp.status_code, 200)
+        self.assertTrue(ui_resp.headers.get("content-type", "").startswith("text/html"))
+        self.assertTrue(ui_resp.headers.get("X-Request-ID"))
+        self.assertIn("/static/styles.css", ui_resp.text)
+        self.assertIn("/ask/", ui_resp.text)
+        self.assertIn("getReader()", ui_resp.text)
+
+        css_resp = self.client.get("/static/styles.css")
+        self.assertEqual(css_resp.status_code, 200)
+        self.assertTrue(css_resp.headers.get("content-type", "").startswith("text/css"))
+        self.assertIn(".chat-card", css_resp.text)
 
 
 if __name__ == "__main__":

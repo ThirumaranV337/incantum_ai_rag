@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+.env
+__pycache__/
+*.py[oc]
+*.egg-info
+build/
+dist/
+logs/
+tests/
+docs/
+agents/
+specs/
+Review/
+check_db.py
+README.md

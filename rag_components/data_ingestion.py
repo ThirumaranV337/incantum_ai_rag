@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from hashlib import sha256
 
@@ -131,41 +130,7 @@ class DocumentIngestion:
     # 2. SINGLE PDF -> LANGCHAIN DOCUMENTS
     # ---------------------------------------------------------
 
-    def ingestion_from_pdf_to_document_for_user_live(
-        self,
-        path_name: str,
-    ):
-
-        pdf_path = Path(path_name)
-
-        if not pdf_path.exists() or not pdf_path.is_file():
-            raise FileNotFoundError(
-                f"PDF not found: {pdf_path}"
-            )
-
-        if pdf_path.suffix.lower() != ".pdf":
-            raise ValueError("Only PDF files are supported.")
-
-        loader = PyMuPDF4LLMLoader(
-            file_path=str(pdf_path),
-            mode="page",
-        )
-
-        documents = loader.load()
-
-        for doc in documents:
-
-            doc.metadata.update({
-                "source": str(pdf_path.resolve()),
-                "file_name": pdf_path.name,
-                "file_type": "pdf",
-            })
-
-        print(
-            f"Successfully loaded {len(documents)} pages."
-        )
-
-        return documents
+    
 
     # ---------------------------------------------------------
     # 3. DOCUMENTS -> CHUNKS
@@ -327,3 +292,41 @@ class DocumentIngestion:
         )
 
         return vectorstore
+
+    # ---------------------------------------------------------
+    # 6. LOAD EXISTING DB OR CREATE A NEW ONE
+    # ---------------------------------------------------------
+
+    def load_or_create_vector_database(
+        self,
+        path_name: str,
+        vector_name: str,
+        collection_name: str = "incantum_company",
+    ):
+        vector_path = Path(vector_name)
+
+        # Reuse the existing database if it already has data
+        if vector_path.exists() and any(vector_path.iterdir()):
+            vectorstore = Chroma(
+                collection_name=collection_name,
+                persist_directory=vector_name,
+                embedding_function=self.embeddings,
+            )
+
+            count = vectorstore._collection.count()
+
+            if count > 0:
+                print(
+                    f"Existing vector database found "
+                    f"({count} chunks). Skipping ingestion."
+                )
+                return vectorstore
+
+        # Otherwise build it from the PDF folder
+        print("No usable vector database found. Creating a new one...")
+
+        return self.pdf_to_vector_database(
+            path_name=path_name,
+            vector_name=vector_name,
+            collection_name=collection_name,
+        )

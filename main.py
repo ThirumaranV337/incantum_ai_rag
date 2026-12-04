@@ -1,4 +1,3 @@
-
 import os
 import time
 import uuid
@@ -7,23 +6,28 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
+from database import init_db, purge_expired
 from logger.logger import logging
 from model.health_models import HealthResponse
 from rag_components.data_ingestion import DocumentIngestion
-from routes.ask_router import IdempotencyStore, router as ask_router
+from routes.ask_router import router as ask_router
 
 logger = logging.getLogger(__name__)
 
 
-
 BASE_DIR = Path(__file__).resolve().parent
 
-PDF_PATH = BASE_DIR / "knowledge" / "Incantum_AI_Synthetic_RAG_Dataset.pdf"
+STATIC_DIR = BASE_DIR / "static"
+
+# Folder containing the PDF(s) to ingest
+PDF_DIR = BASE_DIR / "knowledge"
 
 VECTOR_DB_PATH = BASE_DIR / "vector_db" / "incantum_company"
 
-
+COLLECTION_NAME = "incantum_company"
 
 
 @asynccontextmanager
@@ -31,11 +35,10 @@ async def lifespan(app: FastAPI):
 
     print("\nStarting Incantum AI RAG application...")
 
-    # Validate PDF path
-    if not PDF_PATH.exists():
-        raise FileNotFoundError(
-            f"PDF file not found: {PDF_PATH}"
-        )
+    # Create the idempotency table in Postgres (if missing) and
+    # remove expired keys left over from earlier runs
+    init_db()
+    purge_expired()
 
     # Initialize ingestion pipeline
     ingestion = DocumentIngestion(
@@ -45,17 +48,15 @@ async def lifespan(app: FastAPI):
         device="cpu"
     )
 
-    # Convert PDF into vectors and store in ChromaDB
-    vectorstore = ingestion.pdf_to_vector_database_for_live_user(
-        path_name=str(PDF_PATH),
+    # Load the existing vector DB if it has data, otherwise build a new one
+    vectorstore = ingestion.load_or_create_vector_database(
+        path_name=str(PDF_DIR),
         vector_name=str(VECTOR_DB_PATH),
-        collection_name="incantum_company"
+        collection_name=COLLECTION_NAME,
     )
 
     # Make vectorstore accessible throughout the application
     app.state.vectorstore = vectorstore
-
-    print("\nIngestion completed successfully!")
 
     print(
         f"Total vectors stored: "
@@ -93,7 +94,6 @@ else:
     cors_kwargs["allow_origin_regex"] = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
 
 app.add_middleware(CORSMiddleware, **cors_kwargs)
-app.state.idempotency_store = IdempotencyStore()
 
 
 @app.middleware("http")
@@ -135,13 +135,21 @@ async def request_id_log_middleware(request: Request, call_next):
     return response
 
 
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(ask_router)
+
 
 @app.get("/")
 async def home():
     return {
         "message": "Incantum AI RAG API is running"
     }
+
+
+@app.get("/ui", response_class=FileResponse, tags=["ui"])
+async def chat_ui() -> FileResponse:
+    """Serve the simple HTML/CSS streaming chat interface."""
+    return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
 
 
 @app.get("/health", response_model=HealthResponse, tags=["health"])
@@ -165,6 +173,6 @@ async def health_check(request: Request) -> HealthResponse:
         status="ok",
         request_id=request_id,
         vectorstore_ready=True,
-        collection="incantum_company",
+        collection=COLLECTION_NAME,
         vector_count=vector_count,
     )
