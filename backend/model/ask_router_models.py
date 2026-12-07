@@ -1,10 +1,18 @@
 from pydantic import BaseModel, Field
 
+from model.sources_models import SourceChunk
+
 
 class replay(BaseModel):
     request_id: str = Field(description="Unique request identifier")
     status_code: int = Field(description="HTTP status code of the response")
     answer: str = Field(default="", description="Complete generated answer for idempotent replay")
+    sources: list[SourceChunk] = Field(default_factory=list, description="Retrieved source chunks for idempotent replay")
+
+
+class SSESourcesEvent(BaseModel):
+    request_id: str = Field(description="Unique request identifier")
+    sources: list[SourceChunk] = Field(default_factory=list, description="Retrieved source chunks grounding the answer")
 
 
 class SSETokenEvent(BaseModel):

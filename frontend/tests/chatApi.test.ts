@@ -4,9 +4,11 @@ import {
   DEFAULT_API_BASE_URL,
   createId,
   fetchHealthStatus,
+  fetchSources,
   getApiBaseUrl,
   parseSseFrame,
   streamAskQuestion,
+  type SourceChunk,
 } from "../src/lib/chatApi.ts";
 
 function makeSseResponse(
@@ -79,6 +81,51 @@ describe("chatApi helpers", () => {
         status_code: 500,
       },
     });
+
+    const sourcesFrame = parseSseFrame(
+      'event: sources\ndata: {"request_id":"r1","sources":[{"rank":1,"file_name":"doc.pdf","page":2,"snippet":"excerpt"}]}'
+    );
+    assert.deepEqual(sourcesFrame, {
+      event: "sources",
+      data: {
+        request_id: "r1",
+        sources: [{ rank: 1, file_name: "doc.pdf", page: 2, snippet: "excerpt" }],
+      },
+    });
+  });
+});
+
+describe("fetchSources", () => {
+  it("loads indexed source documents from /sources/", async () => {
+    const fakeFetch: typeof fetch = async (input) => {
+      assert.equal(input, "http://127.0.0.1:8000/sources/");
+      return new Response(
+        JSON.stringify({
+          request_id: "req-src",
+          collection: "incantum_company",
+          total_sources: 1,
+          total_chunks: 134,
+          sources: [
+            {
+              file_name: "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+              file_type: "pdf",
+              total_pages: 30,
+              chunk_count: 134,
+              pages_indexed: [1, 2],
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+
+    const result = await fetchSources("http://127.0.0.1:8000", fakeFetch);
+    assert.equal(result.total_sources, 1);
+    assert.equal(result.total_chunks, 134);
+    assert.equal(
+      result.sources[0].file_name,
+      "Incantum_AI_Synthetic_RAG_Dataset.pdf"
+    );
   });
 });
 
@@ -135,6 +182,7 @@ describe("fetchHealthStatus", () => {
 describe("streamAskQuestion", () => {
   it("streams chunked SSE frames split across boundaries and sends Idempotency-Key", async () => {
     const tokens: string[] = [];
+    let receivedSources: SourceChunk[] = [];
     let doneRequestId: string | undefined;
     let errorDetail: string | undefined;
 
@@ -148,6 +196,7 @@ describe("streamAskQuestion", () => {
 
       return makeSseResponse(
         [
+          'event: sources\r\ndata: {"request_id":"req-42","sources":[{"rank":1,"file_name":"Incantum_AI_Synthetic_RAG_Dataset.pdf","page":1,"snippet":"Incantum AI builds enterprise software."}]}\r\n\r\n',
           'event: token\r\ndata: {"request_id":"req-42",',
           '"content":"Incantum "}\r\n\r\nevent: token\ndata: {"request_id":"req-42","content":"AI."}\n\n',
           'event: done\ndata: {"request_id":"req-42","status_code":200}\n\n',
@@ -161,6 +210,9 @@ describe("streamAskQuestion", () => {
       question: "What is Incantum AI?",
       idempotencyKey: "idem-123",
       fetchImpl: fakeFetch,
+      onSources: (sources) => {
+        receivedSources = sources;
+      },
       onToken: (content) => tokens.push(content),
       onDone: (requestId) => {
         doneRequestId = requestId;
@@ -170,6 +222,8 @@ describe("streamAskQuestion", () => {
       },
     });
 
+    assert.equal(receivedSources.length, 1);
+    assert.equal(receivedSources[0].file_name, "Incantum_AI_Synthetic_RAG_Dataset.pdf");
     assert.deepEqual(tokens, ["Incantum ", "AI."]);
     assert.equal(doneRequestId, "req-42");
     assert.equal(errorDetail, undefined);

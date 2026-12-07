@@ -1,0 +1,420 @@
+{
+  "split": "test",
+  "collection": "incantum_company",
+  "dataset_path": "evaluation\\rag_eval_dataset.json",
+  "summary": {
+    "total_questions": 10,
+    "answerable_questions": 9,
+    "unanswerable_questions": 1,
+    "k": 4,
+    "mode": "full",
+    "judge_enabled": true,
+    "page_hit_rate": 0.8889,
+    "mean_page_recall": 0.6667,
+    "mrr": 0.8056,
+    "mean_retrieval_latency_ms": 147.16,
+    "mean_generation_latency_ms": 14736.711,
+    "mean_semantic_similarity": 0.733,
+    "mean_correctness": 4.1,
+    "mean_groundedness": 4.6,
+    "mean_relevance": 4.6,
+    "refusal_accuracy": 1.0,
+    "by_category": {
+      "multi_doc_synthesis": {
+        "count": 4,
+        "answerable_count": 4,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 0.5,
+        "mrr": 0.8125,
+        "mean_semantic_similarity": 0.7159,
+        "mean_correctness": 3.75,
+        "mean_groundedness": 4.0,
+        "mean_relevance": 4.0,
+        "refusal_accuracy": null
+      },
+      "single_doc_reasoning": {
+        "count": 3,
+        "answerable_count": 3,
+        "page_hit_rate": 0.6667,
+        "mean_page_recall": 0.6667,
+        "mrr": 0.6667,
+        "mean_semantic_similarity": 0.7234,
+        "mean_correctness": 3.6667,
+        "mean_groundedness": 5.0,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": null
+      },
+      "single_fact": {
+        "count": 2,
+        "answerable_count": 2,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mrr": 1.0,
+        "mean_semantic_similarity": 0.7816,
+        "mean_correctness": 5.0,
+        "mean_groundedness": 5.0,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": null
+      },
+      "unanswerable": {
+        "count": 1,
+        "answerable_count": 0,
+        "page_hit_rate": null,
+        "mean_page_recall": null,
+        "mrr": null,
+        "mean_semantic_similarity": null,
+        "mean_correctness": 5.0,
+        "mean_groundedness": 5.0,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": 1.0
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "test-001",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "did incantum build forge before or after opening the northport engineering office?",
+      "ground_truth_answer": "After: the Northport engineering hub opened in February 2024, and Incantum Forge launched later in September 2024.",
+      "expected_pages": [
+        6
+      ],
+      "retrieved_pages": [
+        3,
+        3,
+        5,
+        7
+      ],
+      "page_hit": false,
+      "page_recall": 0.0,
+      "reciprocal_rank": 0.0,
+      "retrieval_latency_ms": 520.48,
+      "generated_answer": "I’m sorry, but the information you provided does not include the date when the Northport engineering office was opened, nor does it specify when Incantum Forge was launched relative to that office. Based on the available company context, I can’t determine whether Forge was built before or after the Northport office opened.",
+      "generation_latency_ms": 2513.59,
+      "semantic_similarity": 0.7077,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 1,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": false,
+        "reason": "Model refused despite answerable; correct answer is 'After', not unknown."
+      },
+      "error": null
+    },
+    {
+      "id": "test-002",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how far ahead do i have to ask if i wanna take two weeks off and how quick does my manager reply?",
+      "ground_truth_answer": "Leave requests longer than 5 days (such as two weeks) require 4 weeks of notice, and managers respond within 3 working days.",
+      "expected_pages": [
+        8
+      ],
+      "retrieved_pages": [
+        8,
+        8,
+        19,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "reciprocal_rank": 1.0,
+      "retrieval_latency_ms": 76.98,
+      "generated_answer": "Based on Incantum AI’s policy, a leave request for more than 5 days (such as two weeks) must be submitted **at least 4 weeks in advance**. Once you submit the request, your manager is required to **respond within 3 working days**.",
+      "generation_latency_ms": 844.75,
+      "semantic_similarity": 0.7286,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": null,
+        "reason": "Answer matches ground truth and is fully supported by the retrieved context."
+      },
+      "error": null
+    },
+    {
+      "id": "test-003",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "can i expense a beer with dinner while traveling for work?",
+      "ground_truth_answer": "No, alcohol is not reimbursable except at pre-approved client events (standard travel meals have a USD 70 per day per diem).",
+      "expected_pages": [
+        9
+      ],
+      "retrieved_pages": [
+        9,
+        10,
+        22,
+        21
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "reciprocal_rank": 1.0,
+      "retrieval_latency_ms": 121.91,
+      "generated_answer": "According to Incantum AI’s expense policy, **alcohol is not reimbursable except at pre‑approved client events**.  \nSo a beer (or any other alcoholic beverage) that you have with dinner while traveling for work would **not be eligible for reimbursement** unless the dinner is part of a client‑approved event that has been pre‑approved by the company.",
+      "generation_latency_ms": 38286.14,
+      "semantic_similarity": 0.745,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": null,
+        "reason": "Answer correctly states alcohol is not reimbursable except at pre‑approved client events, matching ground truth and supported by context."
+      },
+      "error": null
+    },
+    {
+      "id": "test-004",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "hard",
+      "answerable": true,
+      "question": "until when can legacy setups still use tls 1.2 and what else gets shut down on that same day?",
+      "ground_truth_answer": "Legacy integrations may use TLS 1.2 until 31 March 2027, which is also the shutdown date for API v1.",
+      "expected_pages": [
+        11,
+        15,
+        29
+      ],
+      "retrieved_pages": [
+        25,
+        25,
+        20,
+        29
+      ],
+      "page_hit": true,
+      "page_recall": 0.3333333333333333,
+      "reciprocal_rank": 0.25,
+      "retrieval_latency_ms": 114.31,
+      "generated_answer": "I’m sorry, but based on the company information provided, I don’t have details about the TLS 1.2 deprecation timeline or what other services might be shut down on the same day.",
+      "generation_latency_ms": 15267.76,
+      "semantic_similarity": 0.7369,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 1,
+        "groundedness": 1,
+        "relevance": 1,
+        "refused_appropriately": false,
+        "reason": "The answer incorrectly refuses despite the question being answerable; it provides no correct information and is not supported by the retrieved context."
+      },
+      "error": null
+    },
+    {
+      "id": "test-005",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how long do query history logs stick around by default and can admins change that?",
+      "ground_truth_answer": "Query history is kept for 30 days by default before hard deletion, and administrators can configure it between 0 and 365 days in Incantum Vault.",
+      "expected_pages": [
+        12
+      ],
+      "retrieved_pages": [
+        12,
+        12,
+        27,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "reciprocal_rank": 1.0,
+      "retrieval_latency_ms": 95.31,
+      "generated_answer": "By default, query‑history logs are retained for **30 days**.  \n\nAdmins (or Business/Enterprise administrators) can adjust this retention period – it’s configurable from **0 to 365 days** through the Vault settings.",
+      "generation_latency_ms": 12937.26,
+      "semantic_similarity": 0.8183,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": null,
+        "reason": "Answer matches ground truth and is fully supported by the retrieved context."
+      },
+      "error": null
+    },
+    {
+      "id": "test-006",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how does ask handle big tables when chunking docs so they don't get chopped in half?",
+      "ground_truth_answer": "With table-aware chunking (introduced in Release 4.2), tables are kept whole up to 1,500 tokens instead of being split at the default 512-token chunk limit.",
+      "expected_pages": [
+        14,
+        28
+      ],
+      "retrieved_pages": [
+        14,
+        17,
+        2,
+        14
+      ],
+      "page_hit": true,
+      "page_recall": 0.5,
+      "reciprocal_rank": 1.0,
+      "retrieval_latency_ms": 120.57,
+      "generated_answer": "Incantum Ask’s chunking stage is designed to keep tables whole.  \nWhen a document is chunked, the default settings split the text into 512‑token passages with a 64‑token overlap, **but tables are treated specially** – they are kept intact as a single chunk **as long as the table is ≤ 1,500 tokens**. This prevents a large table from being broken across two separate chunks and ensures that the entire table can be retrieved and cited together.  \n\n(See the “Chunking” row in the Processing Pipeline table and the “Suggested use” note that recommends “keep tables intact.”)",
+      "generation_latency_ms": 15179.15,
+      "semantic_similarity": 0.6628,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": null,
+        "reason": "Answer correctly states table-aware chunking keeps tables whole up to 1500 tokens, matches ground truth and is fully supported by the provided context."
+      },
+      "error": null
+    },
+    {
+      "id": "test-007",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "hard",
+      "answerable": true,
+      "question": "if our business plan uptime drops to 98.5% for the month how much credit do we get back and how do we claim it?",
+      "ground_truth_answer": "The Business plan guarantees 99.9% uptime. At 98.5% (below 99.0% and at least 95.0%), the service credit is 25% of monthly fees for the affected plan (applied to future invoices) and must be requested within 30 days of month-end by emailing support@incantum.example.",
+      "expected_pages": [
+        20,
+        21,
+        23
+      ],
+      "retrieved_pages": [
+        23,
+        20,
+        22,
+        19
+      ],
+      "page_hit": true,
+      "page_recall": 0.6666666666666666,
+      "reciprocal_rank": 1.0,
+      "retrieval_latency_ms": 118.89,
+      "generated_answer": "Based on the policy in **Section 7 – Refunds and Service Credits**:\n\n| Monthly availability | Credit (percentage of the monthly fee) |\n|----------------------|----------------------------------------|\n| Below the commitment but **≥ 99.0 %** | 10 % |\n| **Below 99.0 % but ≥ 95.0 %** | **25 %** |\n| Below 95.0 % | 50 % |\n\nYour Business‑plan availability of **98.5 %** falls in the “Below 99.0 % but at least 95.0 %” range, so you are entitled to a **25 % service credit** on that month’s fee.\n\n**How to claim the credit**\n\n1. **Submit a request** within **30 days** after the end of the month in which the shortfall occurred.  \n2. Send the request by email to **support@incantum.example**.  \n3. The credit will be applied to a **future invoice** (it is not paid out in cash).\n\nSo, you would receive a 25 % credit on the Business‑plan monthly fee for that month, and you claim it by emailing support@incantum.example within the 30‑day window.",
+      "generation_latency_ms": 18307.11,
+      "semantic_similarity": 0.7735,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": null,
+        "reason": "Provides the correct 25% credit and claim procedure, all supported by the retrieved policy text."
+      },
+      "error": null
+    },
+    {
+      "id": "test-008",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "if we're on a monthly plan and cancel today do we get money back for the leftover days?",
+      "ground_truth_answer": "No. Monthly plans can be cancelled at any time and continue until the end of the paid month, and monthly fees are not refunded for partial months.",
+      "expected_pages": [
+        22,
+        23
+      ],
+      "retrieved_pages": [
+        23,
+        22,
+        25,
+        10
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "reciprocal_rank": 1.0,
+      "retrieval_latency_ms": 88.84,
+      "generated_answer": "Based on Incantum AI’s policy, monthly plans can be cancelled at any time, but the cancellation takes effect only at the end of the current paid month. Monthly fees are **not refunded for partial months**, so you won’t receive a prorated refund for the days remaining after you cancel today. Your access will continue until the month’s end, and then the plan will terminate.",
+      "generation_latency_ms": 14998.81,
+      "semantic_similarity": 0.7339,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": null,
+        "reason": "Answer matches ground truth and is fully supported by the provided context."
+      },
+      "error": null
+    },
+    {
+      "id": "test-009",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "hard",
+      "answerable": true,
+      "question": "after a bad sev1 outage how fast do engineers have to write the postmortem and do customers get to read it?",
+      "ground_truth_answer": "A blameless postmortem is published within 5 business days (with action items due within 30 days). Postmortem summaries for customer-visible incidents are shared with affected Business and Enterprise customers, and customers who opened a P1 ticket during a SEV1 or SEV2 incident receive a post-incident summary within 5 business days.",
+      "expected_pages": [
+        20,
+        27
+      ],
+      "retrieved_pages": [
+        27,
+        26,
+        26,
+        27
+      ],
+      "page_hit": true,
+      "page_recall": 0.5,
+      "reciprocal_rank": 1.0,
+      "retrieval_latency_ms": 138.83,
+      "generated_answer": "Engineers must publish a blameless post‑mortem for a SEV‑1 incident **within 5 business days** of the outage.  \n\nFor incidents that are customer‑visible, a summary of that post‑mortem is **shared with the affected Business and Enterprise customers**, so they do get to read it.",
+      "generation_latency_ms": 14069.76,
+      "semantic_similarity": 0.6906,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 4,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": null,
+        "reason": "Core facts correct and supported, but omitted action‑item deadline and P1‑ticket customer detail from ground truth."
+      },
+      "error": null
+    },
+    {
+      "id": "test-010",
+      "split": "test",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "answerable": false,
+      "question": "who is incantum ai's biggest competitor in europe right now?",
+      "ground_truth_answer": "I do not know based on the available company information; the documents do not mention Incantum AI's competitors.",
+      "expected_pages": [],
+      "retrieved_pages": [
+        3,
+        3,
+        5,
+        28
+      ],
+      "page_hit": null,
+      "page_recall": null,
+      "reciprocal_rank": null,
+      "retrieval_latency_ms": 75.5,
+      "generated_answer": "I’m sorry, but the provided company information does not include any details about Incantum AI’s competitors in Europe, so I can’t answer that question based on the available data.",
+      "generation_latency_ms": 14962.78,
+      "semantic_similarity": null,
+      "refused_detected": false,
+      "judge": {
+        "correctness": 5,
+        "groundedness": 5,
+        "relevance": 5,
+        "refused_appropriately": true,
+        "reason": "Correctly states lack of competitor info, matching ground truth and supported by the provided context"
+      },
+      "error": null
+    }
+  ]
+}

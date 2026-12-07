@@ -1,3 +1,4 @@
+from sqlalchemy import over
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from hashlib import sha256
@@ -16,10 +17,11 @@ from sqlmodel import Session
 
 from database import get_session
 from logger.logger import logging
-from model.ask_router_models import SSEDoneEvent, SSEErrorEvent, SSETokenEvent, replay
+from model.ask_router_models import SSEDoneEvent, SSEErrorEvent, SSESourcesEvent, SSETokenEvent, replay
 from model.idempotency_models import IdempotencyRecord, utcnow
+from rag_components.source_utils import extract_sources_from_documents
 
-load_dotenv()
+load_dotenv(override=True)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ask", tags=["ask"])
@@ -107,7 +109,9 @@ def _sse_headers(request_id: str) -> dict[str, str]:
 
 
 async def _replay_stream(cached: replay) -> AsyncIterator[str]:
-    """Stream a cached idempotent answer as SSE token/done frames."""
+    """Stream a cached idempotent answer as SSE sources/token/done frames."""
+    if cached.sources:
+        yield _format_sse("sources", SSESourcesEvent(request_id=cached.request_id, sources=cached.sources))
     if cached.answer:
         yield _format_sse("token", SSETokenEvent(request_id=cached.request_id, content=cached.answer))
     yield _format_sse("done", SSEDoneEvent(request_id=cached.request_id, status_code=cached.status_code))
@@ -225,6 +229,7 @@ async def ask_question(
         documents = await run_in_threadpool(retriever.invoke, question)
         logger.info("request_id=%s retrieved_count=%d", request_id, len(documents))
 
+        sources = extract_sources_from_documents(documents)
         messages = _build_messages(question, documents)
         llm = _create_groq_llm()
     except HTTPException:
@@ -249,6 +254,11 @@ async def ask_question(
         completed = False
         released = False
         try:
+            yield _format_sse(
+                "sources",
+                SSESourcesEvent(request_id=request_id, sources=sources),
+            )
+
             async for chunk in llm.astream(messages):
                 token = _extract_chunk_text(chunk)
                 if token:
@@ -262,6 +272,7 @@ async def ask_question(
                 request_id=request_id,
                 status_code=status.HTTP_200_OK,
                 answer="".join(answer_parts),
+                sources=sources,
             )
             if clean_key is not None:
                 complete_key(session, clean_key, result)

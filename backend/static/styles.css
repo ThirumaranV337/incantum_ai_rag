@@ -222,6 +222,50 @@ body {
   padding: 0 4px;
 }
 
+.message-sources {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.message-sources summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.source-list {
+  list-style: none;
+  margin: 8px 0 2px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.source-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  padding: 6px 8px;
+}
+
+.source-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.source-snippet {
+  margin: 4px 0 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .chat-composer {
   padding: 14px 16px;
   border-top: 1px solid var(--border);

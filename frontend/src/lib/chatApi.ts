@@ -12,6 +12,34 @@ export interface HealthApiResponse {
   detail?: string;
 }
 
+export interface SourceChunk {
+  rank: number;
+  file_name: string;
+  file_type?: string;
+  title?: string | null;
+  page?: number | null;
+  total_pages?: number | null;
+  section?: string | null;
+  snippet: string;
+}
+
+export interface SourceDocumentSummary {
+  file_name: string;
+  file_type: string;
+  title?: string | null;
+  total_pages?: number | null;
+  chunk_count: number;
+  pages_indexed: number[];
+}
+
+export interface SourcesListResponse {
+  request_id: string;
+  collection: string;
+  total_sources: number;
+  total_chunks: number;
+  sources: SourceDocumentSummary[];
+}
+
 export interface ParsedSseFrame {
   event: string;
   data: {
@@ -19,6 +47,7 @@ export interface ParsedSseFrame {
     content?: string;
     detail?: string;
     status_code?: number;
+    sources?: SourceChunk[];
   };
 }
 
@@ -28,6 +57,7 @@ export interface StreamAskOptions {
   idempotencyKey: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  onSources?: (sources: SourceChunk[]) => void;
   onToken: (content: string) => void;
   onDone: (requestId?: string) => void;
   onError: (detail: string, requestId?: string) => void;
@@ -99,12 +129,25 @@ export async function fetchHealthStatus(
   }
 }
 
+export async function fetchSources(
+  baseUrl: string = getApiBaseUrl(),
+  fetchImpl: typeof fetch = fetch
+): Promise<SourcesListResponse> {
+  const res = await fetchImpl(`${baseUrl}/sources/`);
+  const data = (await res.json()) as SourcesListResponse & { detail?: string };
+  if (!res.ok) {
+    throw new Error(data?.detail || `Failed to load sources (${res.status})`);
+  }
+  return data;
+}
+
 export async function streamAskQuestion({
   baseUrl = getApiBaseUrl(),
   question,
   idempotencyKey,
   signal,
   fetchImpl = fetch,
+  onSources,
   onToken,
   onDone,
   onError,
@@ -146,7 +189,9 @@ export async function streamAskQuestion({
   const handleFrame = (frame: ParsedSseFrame | null) => {
     if (!frame) return;
 
-    if (frame.event === "token" && typeof frame.data.content === "string") {
+    if (frame.event === "sources" && Array.isArray(frame.data.sources)) {
+      onSources?.(frame.data.sources);
+    } else if (frame.event === "token" && typeof frame.data.content === "string") {
       onToken(frame.data.content);
     } else if (frame.event === "done") {
       sawTerminalEvent = true;

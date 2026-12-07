@@ -7,7 +7,7 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from model.idempotency_models import IdempotencyRecord, utcnow
 
-load_dotenv()
+load_dotenv(override=True)
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = BASE_DIR / "data" / "idempotency.db"
@@ -42,11 +42,11 @@ engine = create_engine(
 )
 
 
-@event.listens_for(engine, "connect")
+@event.listens_for(engine, "connect")###used to allow  the multiple user to access the data base at the same time 
 def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
     cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA journal_mode=WAL")
-    cursor.execute("PRAGMA busy_timeout=5000")
+    cursor.execute("PRAGMA journal_mode=WAL")##it make the seprate data base temporarly and store it 
+    cursor.execute("PRAGMA busy_timeout=5000")##after this millisecond allow the another user to access the data base
     cursor.close()
 
 

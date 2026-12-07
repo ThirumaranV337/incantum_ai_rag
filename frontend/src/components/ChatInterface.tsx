@@ -7,6 +7,7 @@ import {
   getApiBaseUrl,
   streamAskQuestion,
   type HealthState,
+  type SourceChunk,
 } from "@/lib/chatApi";
 
 type MessageRole = "user" | "assistant";
@@ -15,6 +16,7 @@ interface ChatMessage {
   id: string;
   role: MessageRole;
   content: string;
+  sources?: SourceChunk[];
   requestId?: string;
   retryQuestion?: string;
   idempotencyKey?: string;
@@ -86,6 +88,12 @@ export default function ChatInterface() {
         question,
         idempotencyKey,
         signal: controller.signal,
+        onSources: (sources) => {
+          updateMessage(assistantId, (msg) => ({
+            ...msg,
+            sources,
+          }));
+        },
         onToken: (chunk) => {
           updateMessage(assistantId, (msg) => ({
             ...msg,
@@ -182,6 +190,7 @@ export default function ChatInterface() {
     updateMessage(msg.id, (current) => ({
       ...current,
       content: "",
+      sources: undefined,
       requestId: undefined,
       isStreaming: true,
       isError: false,
@@ -301,6 +310,41 @@ export default function ChatInterface() {
                     <span className="ml-0.5 inline-block animate-pulse">▍</span>
                   )}
                 </div>
+
+                {msg.sources && msg.sources.length > 0 && (
+                  <details className="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs text-slate-600 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300">
+                    <summary className="cursor-pointer font-medium text-slate-700 dark:text-zinc-200">
+                      Sources ({msg.sources.length})
+                    </summary>
+                    <ul className="mt-2 flex flex-col gap-2">
+                      {msg.sources.map((src) => (
+                        <li
+                          key={`${msg.id}-src-${src.rank}`}
+                          className="rounded-lg border border-slate-100 bg-slate-50 p-2 dark:border-zinc-800 dark:bg-zinc-950/60"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-700 dark:text-zinc-200">
+                            <span>[{src.rank}] {src.file_name}</span>
+                            {src.page != null && (
+                              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                p. {src.page}
+                              </span>
+                            )}
+                            {src.section && (
+                              <span className="text-[11px] font-normal text-slate-500 dark:text-zinc-400">
+                                · {src.section}
+                              </span>
+                            )}
+                          </div>
+                          {src.snippet && (
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">
+                              {src.snippet}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
 
                 {(msg.requestId || (msg.isError && msg.retryQuestion)) && (
                   <div className="flex items-center gap-2 px-1">

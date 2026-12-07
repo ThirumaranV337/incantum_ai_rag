@@ -14,11 +14,12 @@ from logger.logger import logging
 from model.health_models import HealthResponse
 from rag_components.data_ingestion import DocumentIngestion
 from routes.ask_router import router as ask_router
+from routes.sources_router import router as sources_router
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)##used to add the cureent file name safely to the logging
 
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent##getting the correct location for the vector data storage 
 
 STATIC_DIR = BASE_DIR / "static"
 
@@ -137,6 +138,7 @@ async def request_id_log_middleware(request: Request, call_next):
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(ask_router)
+app.include_router(sources_router)
 
 
 @app.get("/")

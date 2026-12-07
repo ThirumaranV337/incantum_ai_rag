@@ -64,12 +64,62 @@ class TestAskAndHealthAPI(unittest.TestCase):
 
         self.mock_retriever = MagicMock()
         self.mock_retriever.invoke.return_value = [
-            SimpleNamespace(page_content=f"chunk-{idx}", metadata={"page": idx + 1})
+            SimpleNamespace(
+                page_content=f"chunk-{idx}",
+                metadata={
+                    "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                    "file_type": "pdf",
+                    "page": idx,
+                    "total_pages": 30,
+                    "Header 1": "Overview",
+                    "source": f"C:\\secret\\host\\path\\Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                },
+            )
             for idx in range(4)
         ]
 
         self.mock_collection = MagicMock()
+        self.mock_collection.name = "incantum_company"
         self.mock_collection.count.return_value = 134
+        self.mock_collection.get.return_value = {
+            "ids": ["id-1", "id-2", "id-3"],
+            "documents": [
+                "Incantum AI builds enterprise software.",
+                "Incantum AI was founded to automate workflows.",
+                "Pricing starts with team tiers.",
+            ],
+            "metadatas": [
+                {
+                    "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                    "file_type": "pdf",
+                    "title": "Incantum AI Synthetic RAG Dataset",
+                    "page": 0,
+                    "total_pages": 30,
+                    "start_index": 0,
+                    "Header 1": "Company Overview",
+                    "source": "C:\\secret\\host\\path\\Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                },
+                {
+                    "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                    "file_type": "pdf",
+                    "title": "Incantum AI Synthetic RAG Dataset",
+                    "page": 0,
+                    "total_pages": 30,
+                    "start_index": 500,
+                    "Header 1": "Company Overview",
+                    "Header 2": "History",
+                },
+                {
+                    "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                    "file_type": "pdf",
+                    "title": "Incantum AI Synthetic RAG Dataset",
+                    "page": 2,
+                    "total_pages": 30,
+                    "start_index": 0,
+                    "Header 1": "Pricing",
+                },
+            ],
+        }
 
         self.mock_vectorstore = MagicMock()
         self.mock_vectorstore._collection = self.mock_collection
@@ -189,10 +239,25 @@ class TestAskAndHealthAPI(unittest.TestCase):
             self.assertIn(f"chunk-{idx}", messages[0].content)
         self.assertEqual(messages[1].content, "What is Incantum AI?")
 
+        expected_sources = [
+            {
+                "rank": idx + 1,
+                "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                "file_type": "pdf",
+                "title": None,
+                "page": idx + 1,
+                "total_pages": 30,
+                "section": "Overview",
+                "snippet": f"chunk-{idx}",
+            }
+            for idx in range(4)
+        ]
+
         events = _parse_sse(response.text)
         self.assertEqual(
             events,
             [
+                ("sources", {"request_id": header_rid, "sources": expected_sources}),
                 ("token", {"request_id": header_rid, "content": "Incantum AI "}),
                 ("token", {"request_id": header_rid, "content": "builds enterprise software."}),
                 ("done", {"request_id": header_rid, "status_code": 200}),
@@ -237,12 +302,26 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.assertEqual(first.status_code, 200)
         first_rid = first.headers.get("X-Request-ID")
         self.assertTrue(first_rid)
+        expected_sources = [
+            {
+                "rank": idx + 1,
+                "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                "file_type": "pdf",
+                "title": None,
+                "page": idx + 1,
+                "total_pages": 30,
+                "section": "Overview",
+                "snippet": f"chunk-{idx}",
+            }
+            for idx in range(4)
+        ]
         self.assertEqual(
             self.records["unit-key-1"].response_body,
             {
                 "request_id": first_rid,
                 "status_code": 200,
                 "answer": "Incantum AI builds enterprise software.",
+                "sources": expected_sources,
             },
         )
 
@@ -257,6 +336,7 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.assertEqual(
             _parse_sse(second.text),
             [
+                ("sources", {"request_id": first_rid, "sources": expected_sources}),
                 ("token", {"request_id": first_rid, "content": "Incantum AI builds enterprise software."}),
                 ("done", {"request_id": first_rid, "status_code": 200}),
             ],
@@ -352,9 +432,23 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.assertEqual(failed.status_code, 200)
         failed_rid = failed.headers.get("X-Request-ID")
         self.assertNotIn("unit-key-stream-fail", self.records)
+        expected_sources = [
+            {
+                "rank": idx + 1,
+                "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                "file_type": "pdf",
+                "title": None,
+                "page": idx + 1,
+                "total_pages": 30,
+                "section": "Overview",
+                "snippet": f"chunk-{idx}",
+            }
+            for idx in range(4)
+        ]
         self.assertEqual(
             _parse_sse(failed.text),
             [
+                ("sources", {"request_id": failed_rid, "sources": expected_sources}),
                 ("token", {"request_id": failed_rid, "content": "Partial "}),
                 (
                     "error",
@@ -379,6 +473,7 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.assertEqual(
             _parse_sse(retried.text),
             [
+                ("sources", {"request_id": retried_rid, "sources": expected_sources}),
                 ("token", {"request_id": retried_rid, "content": "Recovered answer."}),
                 ("done", {"request_id": retried_rid, "status_code": 200}),
             ],
@@ -455,6 +550,74 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self.assertTrue(css_resp.headers.get("content-type", "").startswith("text/css"))
         self.assertIn(".chat-card", css_resp.text)
 
+    def test_sources_list_returns_sanitized_documents(self) -> None:
+        response = self.client.get("/sources/")
+        self.assertEqual(response.status_code, 200)
+        rid = response.headers.get("X-Request-ID")
+        self.assertTrue(rid)
+
+        body = response.json()
+        self.assertEqual(body["request_id"], rid)
+        self.assertEqual(body["collection"], "incantum_company")
+        self.assertEqual(body["total_sources"], 1)
+        self.assertEqual(body["total_chunks"], 3)
+        self.assertEqual(
+            body["sources"],
+            [
+                {
+                    "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                    "file_type": "pdf",
+                    "title": "Incantum AI Synthetic RAG Dataset",
+                    "total_pages": 30,
+                    "chunk_count": 3,
+                    "pages_indexed": [1, 3],
+                }
+            ],
+        )
+        self.assertNotIn("C:\\secret", response.text)
+
+    def test_sources_list_missing_vectorstore_returns_503(self) -> None:
+        main.app.state.vectorstore = None
+        response = self.client.get("/sources/")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "Vectorstore not initialized")
+
+    def test_source_detail_supports_page_filter_and_pagination(self) -> None:
+        response = self.client.get(
+            "/sources/Incantum_AI_Synthetic_RAG_Dataset.pdf",
+            params={"page": 1, "limit": 1, "offset": 1},
+        )
+        self.assertEqual(response.status_code, 200)
+        rid = response.headers.get("X-Request-ID")
+        self.assertTrue(rid)
+
+        body = response.json()
+        self.assertEqual(body["request_id"], rid)
+        self.assertEqual(body["file_name"], "Incantum_AI_Synthetic_RAG_Dataset.pdf")
+        self.assertEqual(body["total_chunks"], 2)
+        self.assertEqual(body["limit"], 1)
+        self.assertEqual(body["offset"], 1)
+        self.assertEqual(
+            body["chunks"],
+            [
+                {
+                    "rank": 2,
+                    "file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                    "file_type": "pdf",
+                    "title": "Incantum AI Synthetic RAG Dataset",
+                    "page": 1,
+                    "total_pages": 30,
+                    "section": "Company Overview > History",
+                    "snippet": "Incantum AI was founded to automate workflows.",
+                }
+            ],
+        )
+
+    def test_source_detail_unknown_file_returns_404(self) -> None:
+        response = self.client.get("/sources/does-not-exist.pdf")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "Source 'does-not-exist.pdf' not found")
+
 
 class TestSQLiteIdempotencyStore(unittest.TestCase):
     """Verify claim_key, complete_key, and release_key against SQLite."""
@@ -475,7 +638,7 @@ class TestSQLiteIdempotencyStore(unittest.TestCase):
             saved = session.get(IdempotencyRecord, "k1")
             self.assertIsNotNone(saved)
             self.assertEqual(saved.status, "completed")
-            self.assertEqual(saved.response_body, {"request_id": "rid-1", "status_code": 200, "answer": "hello"})
+            self.assertEqual(saved.response_body, {"request_id": "rid-1", "status_code": 200, "answer": "hello", "sources": []})
 
             saved.expires_at = utcnow() - timedelta(seconds=1)
             session.add(saved)

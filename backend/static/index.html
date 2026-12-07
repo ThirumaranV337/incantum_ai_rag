@@ -95,13 +95,52 @@
       const meta = document.createElement("span");
       meta.className = "message-meta";
 
+      const sourcesBox = document.createElement("details");
+      sourcesBox.className = "message-sources hidden";
+
       wrapper.appendChild(roleLabel);
       wrapper.appendChild(bubble);
+      wrapper.appendChild(sourcesBox);
       wrapper.appendChild(meta);
       chatMessages.appendChild(wrapper);
       scrollToBottom();
 
-      return { wrapper, bubble, meta };
+      return { wrapper, bubble, meta, sourcesBox };
+    }
+
+    function renderSources(sourcesBox, sources) {
+      if (!Array.isArray(sources) || !sources.length) {
+        return;
+      }
+      sourcesBox.innerHTML = "";
+      const summary = document.createElement("summary");
+      summary.textContent = `Sources (${sources.length})`;
+      sourcesBox.appendChild(summary);
+
+      const list = document.createElement("ul");
+      list.className = "source-list";
+      for (const src of sources) {
+        const item = document.createElement("li");
+        item.className = "source-item";
+
+        const title = document.createElement("div");
+        title.className = "source-title";
+        const pageLabel = src.page != null ? ` (p. ${src.page})` : "";
+        const sectionLabel = src.section ? ` · ${src.section}` : "";
+        title.textContent = `[${src.rank}] ${src.file_name}${pageLabel}${sectionLabel}`;
+        item.appendChild(title);
+
+        if (src.snippet) {
+          const snippet = document.createElement("p");
+          snippet.className = "source-snippet";
+          snippet.textContent = src.snippet;
+          item.appendChild(snippet);
+        }
+        list.appendChild(item);
+      }
+
+      sourcesBox.appendChild(list);
+      sourcesBox.classList.remove("hidden");
     }
 
     function parseSseFrame(rawFrame) {
@@ -196,7 +235,10 @@
 
         const handleFrame = (frame) => {
           if (!frame) return;
-          if (frame.event === "token" && frame.data && typeof frame.data.content === "string") {
+          if (frame.event === "sources" && frame.data && Array.isArray(frame.data.sources)) {
+            renderSources(assistant.sourcesBox, frame.data.sources);
+            scrollToBottom();
+          } else if (frame.event === "token" && frame.data && typeof frame.data.content === "string") {
             assistant.bubble.textContent += frame.data.content;
             scrollToBottom();
           } else if (frame.event === "done") {
