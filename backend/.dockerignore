@@ -2,6 +2,8 @@
 .gitignore
 .venv
 .env
+.env.*
+vector_db/dev/
 __pycache__/
 *.py[oc]
 *.egg-info

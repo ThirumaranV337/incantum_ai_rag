@@ -11,6 +11,9 @@ services:
     env_file:
       - ./backend/.env
     environment:
+      APP_ENV: prod
+      CHUNKER_VARIANT: combined
+      RETRIEVER_K: "5"
       DATABASE_URL: sqlite:////app/data/idempotency.db
     volumes:
       - backend_data:/app/data

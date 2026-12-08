@@ -1,0 +1,2380 @@
+{
+  "env": "dev",
+  "variant": "recursive_only",
+  "split": "train",
+  "collection": "incantum_company_dev_recursive_only",
+  "vector_db_path": "backend\\vector_db\\dev\\recursive_only",
+  "collection_metadata": {
+    "chunk_overlap": 150,
+    "chunk_size": 1000,
+    "chunker_variant": "recursive_only",
+    "embedding_model": "sentence-transformers/all-mpnet-base-v2",
+    "headers_to_split_on": "none"
+  },
+  "dataset_path": "evaluation\\rag_eval_dataset.json",
+  "summary": {
+    "total_questions": 40,
+    "answerable_questions": 37,
+    "unanswerable_questions": 3,
+    "k": 5,
+    "ks": [
+      5,
+      10
+    ],
+    "mode": "retrieval",
+    "judge_enabled": false,
+    "page_hit_rate": 0.9459,
+    "mean_page_recall": 0.9234,
+    "mean_precision": 0.2541,
+    "mean_ndcg": 0.8264,
+    "mrr": 0.8162,
+    "metrics_by_k": {
+      "5": {
+        "hit_rate": 0.9459,
+        "recall": 0.9234,
+        "precision": 0.2541,
+        "ndcg": 0.8264,
+        "mrr": 0.8162
+      },
+      "10": {
+        "hit_rate": 1.0,
+        "recall": 0.991,
+        "precision": 0.1351,
+        "ndcg": 0.8489,
+        "mrr": 0.8235
+      }
+    },
+    "mean_retrieval_latency_ms": 53.91,
+    "mean_generation_latency_ms": null,
+    "mean_semantic_similarity": null,
+    "mean_correctness": null,
+    "mean_groundedness": null,
+    "mean_relevance": null,
+    "refusal_accuracy": null,
+    "by_category": {
+      "multi_doc_synthesis": {
+        "count": 4,
+        "answerable_count": 4,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 0.7917,
+        "mean_precision": 0.35,
+        "mean_ndcg": 0.7393,
+        "mrr": 0.875,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "single_doc_reasoning": {
+        "count": 8,
+        "answerable_count": 8,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.35,
+        "mean_ndcg": 0.8912,
+        "mrr": 0.8542,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "single_fact": {
+        "count": 25,
+        "answerable_count": 25,
+        "page_hit_rate": 0.92,
+        "mean_page_recall": 0.92,
+        "mean_precision": 0.208,
+        "mean_ndcg": 0.8195,
+        "mrr": 0.7947,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "unanswerable": {
+        "count": 3,
+        "answerable_count": 0,
+        "page_hit_rate": null,
+        "mean_page_recall": null,
+        "mean_precision": null,
+        "mean_ndcg": null,
+        "mrr": null,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "train-001",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "hey who actually started incantum ai and where are they based?",
+      "ground_truth_answer": "Incantum AI was founded on 14 March 2022 in Halcyon Bay by Aria Valden (CEO) and Dev Marlowe (CTO).",
+      "expected_pages": [
+        3
+      ],
+      "retrieved_pages": [
+        3,
+        3,
+        23,
+        5,
+        3,
+        3,
+        9,
+        28,
+        21,
+        14
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 84.11,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-002",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "roughly how big is the company right now, like headcount and revenue wise?",
+      "ground_truth_answer": "As of 1 October 2026, Incantum AI employs 212 people, serves 640 paying customers across 31 countries, and reports USD 31.4 million in ARR as of 30 September 2026.",
+      "expected_pages": [
+        3,
+        4
+      ],
+      "retrieved_pages": [
+        3,
+        6,
+        4,
+        23,
+        21,
+        23,
+        22,
+        25,
+        9,
+        4
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 0.9197207891481876,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 0.9197207891481876,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.9197207891481876,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 49.17,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-003",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "who's the money person or cfo at incantum?",
+      "ground_truth_answer": "Hannah Brightwell is the Chief Financial Officer (CFO), overseeing finance, legal, and procurement.",
+      "expected_pages": [
+        4
+      ],
+      "retrieved_pages": [
+        3,
+        9,
+        3,
+        23,
+        23,
+        7,
+        3,
+        4,
+        4,
+        23
+      ],
+      "page_hit": false,
+      "page_recall": 0.0,
+      "precision": 0.0,
+      "ndcg": 0.0,
+      "reciprocal_rank": 0.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": false,
+          "recall": 0.0,
+          "precision": 0.0,
+          "ndcg": 0.0,
+          "mrr": 0.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.31546487678572877,
+          "mrr": 0.125,
+          "unique_pages": 5,
+          "duplicate_chunks": 5
+        }
+      },
+      "retrieval_latency_ms": 51.26,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-004",
+      "split": "train",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "which cloud regions do we keep customer data in and can someone switch regions later if they change their mind?",
+      "ground_truth_answer": "Customer data is hosted in us-east, eu-west, and ap-south. The region cannot be changed after workspace creation without scheduling a managed migration through Support (which takes up to 10 business days).",
+      "expected_pages": [
+        4,
+        12
+      ],
+      "retrieved_pages": [
+        4,
+        12,
+        11,
+        22,
+        12,
+        22,
+        22,
+        27,
+        15,
+        21
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 55.33,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-005",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "what's the difference between forge and lens in our product lineup?",
+      "ground_truth_answer": "Incantum Forge is a no-code/low-code workflow builder for AI agents (available on Team and above), while Incantum Lens provides analytics and evaluation tools (Team add-on, included in Business and Enterprise).",
+      "expected_pages": [
+        5
+      ],
+      "retrieved_pages": [
+        28,
+        5,
+        29,
+        6,
+        30,
+        22,
+        24,
+        5,
+        6,
+        21
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 0.6309297535714575,
+      "reciprocal_rank": 0.5,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.6309297535714575,
+          "mrr": 0.5,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.6309297535714575,
+          "mrr": 0.5,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 53.05,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-006",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "do we have any bank customers using vault to hide sensitive stuff?",
+      "ground_truth_answer": "Yes, Tallow Bank (2,100 seats in financial services) adopted Vault to redact account numbers before indexing and passed an internal audit with no findings.",
+      "expected_pages": [
+        5
+      ],
+      "retrieved_pages": [
+        12,
+        12,
+        11,
+        13,
+        5,
+        11,
+        5,
+        13,
+        12,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 0.38685280723454163,
+      "reciprocal_rank": 0.2,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.38685280723454163,
+          "mrr": 0.2,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.38685280723454163,
+          "mrr": 0.2,
+          "unique_pages": 5,
+          "duplicate_chunks": 5
+        }
+      },
+      "retrieval_latency_ms": 52.27,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-007",
+      "split": "train",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "when did version 4.0 come out and what major things launched with it?",
+      "ground_truth_answer": "Version 4.0 launched in June 2026 (16 June 2026) with Incantum Lens analytics, Incantum Vault governance, new workspace roles, and API v2.",
+      "expected_pages": [
+        6,
+        28
+      ],
+      "retrieved_pages": [
+        29,
+        28,
+        28,
+        30,
+        29,
+        5,
+        26,
+        25,
+        6,
+        20
+      ],
+      "page_hit": true,
+      "page_recall": 0.5,
+      "precision": 0.2,
+      "ndcg": 0.38685280723454163,
+      "reciprocal_rank": 0.5,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 0.5,
+          "precision": 0.2,
+          "ndcg": 0.38685280723454163,
+          "mrr": 0.5,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.5714285040141098,
+          "mrr": 0.5,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 53.93,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-008",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "do i have to go into the office every day or is it hybrid?",
+      "ground_truth_answer": "Employees based near Halcyon Bay, Northport, or Eastfield follow a hybrid schedule and are expected in the office on Tuesday, Wednesday, and Thursday, unless their role is approved as fully remote.",
+      "expected_pages": [
+        7
+      ],
+      "retrieved_pages": [
+        7,
+        22,
+        10,
+        22,
+        25,
+        4,
+        12,
+        7,
+        8,
+        23
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 54.86,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-009",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "if i'm still in probation and decide to quit, how much notice do i owe?",
+      "ground_truth_answer": "During the 90-day probation period, either side can end employment with 30 days' written notice (after probation, the notice period is 60 days unless local law requires longer).",
+      "expected_pages": [
+        7
+      ],
+      "retrieved_pages": [
+        7,
+        8,
+        8,
+        22,
+        27,
+        25,
+        22,
+        10,
+        27,
+        9
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 54.66,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-010",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how many vacation days do we get a year and do unused days just vanish?",
+      "ground_truth_answer": "Full-time employees get 24 working days of annual leave per year (accruing at 2 days per month). Up to 5 unused days may carry over and must be used by 31 March of the following year.",
+      "expected_pages": [
+        8
+      ],
+      "retrieved_pages": [
+        8,
+        8,
+        7,
+        10,
+        22,
+        22,
+        9,
+        9,
+        22,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 54.62,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-011",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "wait if i'm out sick for like a week do i need a doctor's note?",
+      "ground_truth_answer": "Yes. Employees receive 12 paid sick days per year, and a medical certificate is required after 3 consecutive sick days.",
+      "expected_pages": [
+        8
+      ],
+      "retrieved_pages": [
+        8,
+        8,
+        7,
+        8,
+        25,
+        19,
+        10,
+        19,
+        27,
+        18
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 58.02,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-012",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how much paid time off do secondary parents get for parental leave?",
+      "ground_truth_answer": "Secondary caregivers receive 8 weeks of fully paid parental leave, which must be taken within 12 months of the birth or adoption.",
+      "expected_pages": [
+        8
+      ],
+      "retrieved_pages": [
+        8,
+        8,
+        7,
+        25,
+        9,
+        7,
+        10,
+        22,
+        22,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 52.18,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-013",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how much is the home office budget for new folks and when do i have to spend it by?",
+      "ground_truth_answer": "Remote and hybrid employees receive a one-time USD 600 home office stipend, available within 90 days of joining.",
+      "expected_pages": [
+        9
+      ],
+      "retrieved_pages": [
+        22,
+        9,
+        22,
+        22,
+        8,
+        21,
+        9,
+        7,
+        8,
+        21
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 0.6309297535714575,
+      "reciprocal_rank": 0.5,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.6309297535714575,
+          "mrr": 0.5,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.6309297535714575,
+          "mrr": 0.5,
+          "unique_pages": 5,
+          "duplicate_chunks": 5
+        }
+      },
+      "retrieval_latency_ms": 52.32,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-014",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "if i submit a 400 dollar expense report who signs off on it?",
+      "ground_truth_answer": "A single expense between USD 250 and USD 2,500 is approved by the department director.",
+      "expected_pages": [
+        9
+      ],
+      "retrieved_pages": [
+        9,
+        20,
+        21,
+        9,
+        23,
+        5,
+        4,
+        22,
+        30,
+        13
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 9,
+          "duplicate_chunks": 1
+        }
+      },
+      "retrieval_latency_ms": 47.06,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-015",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "if i take a really long flight for work can i book premium economy or is it strictly coach?",
+      "ground_truth_answer": "Premium economy is allowed for flights of 6 hours or more; trips under 6 hours are economy class.",
+      "expected_pages": [
+        9
+      ],
+      "retrieved_pages": [
+        18,
+        22,
+        9,
+        21,
+        22,
+        19,
+        23,
+        21,
+        22,
+        7
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 0.5,
+      "reciprocal_rank": 0.3333333333333333,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.5,
+          "mrr": 0.3333333333333333,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.5,
+          "mrr": 0.3333333333333333,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 53.71,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-016",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "can i work from another country for like a month without asking anyone?",
+      "ground_truth_answer": "No, working from another country for more than 20 days in a calendar year requires prior approval from People Operations due to tax and legal implications.",
+      "expected_pages": [
+        10
+      ],
+      "retrieved_pages": [
+        10,
+        7,
+        8,
+        22,
+        9,
+        7,
+        22,
+        9,
+        13,
+        12
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 47.6,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-017",
+      "split": "train",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "when someone leaves the company how soon is their access cut off and when do they have to send back their laptop?",
+      "ground_truth_answer": "Access is revoked automatically at 18:00 local time on the last working day (and within 1 hour per the security policy), and company equipment must be returned within 10 working days of leaving.",
+      "expected_pages": [
+        10,
+        12
+      ],
+      "retrieved_pages": [
+        10,
+        8,
+        12,
+        8,
+        13,
+        7,
+        27,
+        25,
+        7,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 0.9197207891481876,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 0.9197207891481876,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.9197207891481876,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 56.38,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-018",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how does incantum encrypt customer stuff and how often do keys rotate?",
+      "ground_truth_answer": "Customer data is encrypted at rest with AES-256 and in transit with TLS 1.3 (TLS 1.2 only for legacy integrations until 31 March 2027). Service keys rotate every 90 days and master keys rotate every 12 months.",
+      "expected_pages": [
+        11
+      ],
+      "retrieved_pages": [
+        11,
+        28,
+        11,
+        12,
+        23,
+        3,
+        23,
+        7,
+        21,
+        3
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 54.19,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-019",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "what kind of passwords and 2fa do staff have to use?",
+      "ground_truth_answer": "Passwords must be at least 14 characters long, and MFA is mandatory for all employees: hardware security keys for engineers and administrators, and authenticator apps for other staff.",
+      "expected_pages": [
+        12
+      ],
+      "retrieved_pages": [
+        12,
+        13,
+        13,
+        10,
+        20,
+        8,
+        8,
+        9,
+        5,
+        20
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 49.19,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-020",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "hey how long do we keep stuff in backups after a customer deletes their files?",
+      "ground_truth_answer": "Deleted customer documents and embeddings are removed from primary systems within 24 hours and from daily backups within 35 days.",
+      "expected_pages": [
+        12
+      ],
+      "retrieved_pages": [
+        12,
+        27,
+        12,
+        25,
+        25,
+        20,
+        13,
+        27,
+        20,
+        13
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 5
+        }
+      },
+      "retrieval_latency_ms": 46.64,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-021",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "is customer data ever used to train the AI models or nah?",
+      "ground_truth_answer": "No. Incantum AI never uses customer content to train or fine-tune any model, and third-party model providers are contractually barred from retaining prompts or completions for more than 30 days or using them for training.",
+      "expected_pages": [
+        12,
+        23
+      ],
+      "retrieved_pages": [
+        12,
+        5,
+        23,
+        11,
+        11,
+        21,
+        1,
+        12,
+        1,
+        18
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 0.9197207891481876,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 0.9197207891481876,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.9197207891481876,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 49.17,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-022",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "do we have any soc2 or iso cert or something like that?",
+      "ground_truth_answer": "Yes (in the synthetic compliance claims), Incantum AI holds a SOC 2 Type II report covering 1 October 2025 to 30 September 2026 and an ISO 27001 certificate issued in February 2026.",
+      "expected_pages": [
+        13
+      ],
+      "retrieved_pages": [
+        20,
+        20,
+        13,
+        13,
+        12,
+        21,
+        12,
+        13,
+        27,
+        10
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 0.5,
+      "reciprocal_rank": 0.3333333333333333,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.5,
+          "mrr": 0.3333333333333333,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.5,
+          "mrr": 0.3333333333333333,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 57.3,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-023",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "if there's a confirmed data breach how fast do we have to tell customers?",
+      "ground_truth_answer": "Affected customers must be notified without undue delay and no later than 72 hours after confirming a personal data breach.",
+      "expected_pages": [
+        13,
+        27
+      ],
+      "retrieved_pages": [
+        13,
+        27,
+        27,
+        20,
+        13,
+        5,
+        26,
+        12,
+        27,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 53.75,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-024",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "what file formats can i upload to ask and is there a size cap?",
+      "ground_truth_answer": "Incantum Ask supports PDF, DOCX, PPTX, HTML, Markdown (.md), and CSV files up to 50 MB per file on every plan (with a maximum of 2,000 pages per document).",
+      "expected_pages": [
+        14
+      ],
+      "retrieved_pages": [
+        14,
+        16,
+        15,
+        15,
+        17,
+        15,
+        30,
+        14,
+        20,
+        15
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 54.38,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-025",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "our pdf upload keeps failing with 422, why does that usually happen?",
+      "ground_truth_answer": "HTTP 422 (unprocessable_document) occurs when an uploaded document is password-protected, corrupt, or empty.",
+      "expected_pages": [
+        14,
+        16,
+        20
+      ],
+      "retrieved_pages": [
+        20,
+        16,
+        15,
+        14,
+        15,
+        20,
+        26,
+        12,
+        19,
+        27
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.6,
+      "ndcg": 0.9674679834891693,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.6,
+          "ndcg": 0.9674679834891693,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.3,
+          "ndcg": 0.9674679834891693,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 53.72,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-026",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how long does the api remember an idempotency key if i retry a write call?",
+      "ground_truth_answer": "The public Ask API remembers Idempotency-Key headers on write requests for 24 hours.",
+      "expected_pages": [
+        15
+      ],
+      "retrieved_pages": [
+        15,
+        11,
+        15,
+        15,
+        27,
+        12,
+        25,
+        25,
+        16,
+        19
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 55.84,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-027",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "what's the difference between post /query and post /search in the api?",
+      "ground_truth_answer": "POST /query asks a question and returns a generated answer with citations (supporting streaming), while POST /search does retrieval only and returns ranked passages with scores without generating an answer.",
+      "expected_pages": [
+        15
+      ],
+      "retrieved_pages": [
+        15,
+        16,
+        15,
+        29,
+        16,
+        24,
+        17,
+        15,
+        14,
+        17
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 51.84,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-028",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "when should someone switch query mode from hybrid to keyword or semantic?",
+      "ground_truth_answer": "Use semantic mode for conceptual questions and keyword mode for exact identifiers such as part numbers, while hybrid is the best general default.",
+      "expected_pages": [
+        17
+      ],
+      "retrieved_pages": [
+        17,
+        29,
+        28,
+        6,
+        14,
+        29,
+        18,
+        28,
+        17,
+        20
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 48.28,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-029",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "if we're on the business plan and have a p1 outage on a saturday can we get 24/7 help and how fast?",
+      "ground_truth_answer": "Yes. The Business plan includes 24x7 support for P1 and P2 tickets, with a 1-hour first-response target for P1 and updates every 60 minutes.",
+      "expected_pages": [
+        18,
+        19
+      ],
+      "retrieved_pages": [
+        25,
+        27,
+        18,
+        19,
+        19,
+        27,
+        7,
+        22,
+        22,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 0.5706417189553201,
+      "reciprocal_rank": 0.3333333333333333,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 0.5706417189553201,
+          "mrr": 0.3333333333333333,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.5706417189553201,
+          "mrr": 0.3333333333333333,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 57.63,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-030",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "when does a support ticket get bumped up to engineering on-call?",
+      "ground_truth_answer": "Level 2 Support Engineers escalate to Level 3 (Engineering on-call via PagerLoop) if there is no workaround after 60 minutes for a P1 ticket or after 4 hours for a P2 ticket.",
+      "expected_pages": [
+        19
+      ],
+      "retrieved_pages": [
+        19,
+        25,
+        19,
+        20,
+        18,
+        27,
+        20,
+        18,
+        25,
+        24
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 48.77,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-031",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "if a customer is upset and wants a 500 dollar goodwill credit can a normal support rep approve it?",
+      "ground_truth_answer": "No. A Support Engineer can only approve goodwill credits up to USD 200; credits up to USD 1,000 must be approved by a Support Lead.",
+      "expected_pages": [
+        20
+      ],
+      "retrieved_pages": [
+        20,
+        19,
+        20,
+        9,
+        23,
+        9,
+        18,
+        30,
+        21,
+        19
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 57.18,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-032",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "what happens if we go over our query limit on the cheapest plan?",
+      "ground_truth_answer": "On the Starter plan (USD 19/month billed monthly or USD 16/month billed annually), workspaces stop answering new queries once the allowance is used up and prompt the admin to upgrade; they are never charged overage.",
+      "expected_pages": [
+        21,
+        22
+      ],
+      "retrieved_pages": [
+        23,
+        22,
+        22,
+        23,
+        21,
+        15,
+        22,
+        27,
+        14,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 0.6240505200038379,
+      "reciprocal_rank": 0.5,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 0.6240505200038379,
+          "mrr": 0.5,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.6240505200038379,
+          "mrr": 0.5,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 51.9,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-033",
+      "split": "train",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "if we have 10 seats on the team plan how many queries do we get altogether and what do extra ones cost?",
+      "ground_truth_answer": "Allowances are pooled across seats, so 10 Team seats give 20,000 queries per month (2,000 per seat), and extra queries beyond the pooled allowance cost USD 0.40 per 1,000 queries.",
+      "expected_pages": [
+        21,
+        22,
+        23
+      ],
+      "retrieved_pages": [
+        22,
+        23,
+        22,
+        21,
+        22,
+        21,
+        23,
+        15,
+        5,
+        18
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.6,
+      "ndcg": 0.9674679834891693,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.6,
+          "ndcg": 0.9674679834891693,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.3,
+          "ndcg": 0.9674679834891693,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 57.44,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-034",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "do you guys have a free trial and do i have to put a card down?",
+      "ground_truth_answer": "Yes, every new workspace can start a 14-day free trial with Team plan features, up to 5 seats, and up to 200 queries per day, without needing a credit card.",
+      "expected_pages": [
+        22
+      ],
+      "retrieved_pages": [
+        22,
+        21,
+        21,
+        21,
+        22,
+        23,
+        23,
+        15,
+        14,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 2,
+          "duplicate_chunks": 3
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 5
+        }
+      },
+      "retrieval_latency_ms": 53.51,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-035",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "is there any discount for schools or nonprofits?",
+      "ground_truth_answer": "Yes, registered nonprofits and accredited educational institutions receive 20% off annual Team and Business plans by emailing sales@incantum.example with proof of status.",
+      "expected_pages": [
+        23
+      ],
+      "retrieved_pages": [
+        22,
+        22,
+        21,
+        9,
+        9,
+        21,
+        23,
+        9,
+        21,
+        23
+      ],
+      "page_hit": false,
+      "page_recall": 0.0,
+      "precision": 0.0,
+      "ndcg": 0.0,
+      "reciprocal_rank": 0.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": false,
+          "recall": 0.0,
+          "precision": 0.0,
+          "ndcg": 0.0,
+          "mrr": 0.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.3333333333333333,
+          "mrr": 0.14285714285714285,
+          "unique_pages": 4,
+          "duplicate_chunks": 6
+        }
+      },
+      "retrieval_latency_ms": 48.28,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-036",
+      "split": "train",
+      "category": "single_fact",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how does a canary rollout work and when does it roll back by itself?",
+      "ground_truth_answer": "Releases progress through 5% of traffic for 30 minutes, then 25% for 30 minutes, then 100%, and automatically roll back if error rate exceeds 2% or 95th-percentile latency exceeds 4 seconds for 5 consecutive minutes.",
+      "expected_pages": [
+        25
+      ],
+      "retrieved_pages": [
+        25,
+        25,
+        27,
+        27,
+        25,
+        28,
+        19,
+        19,
+        20,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 2,
+          "duplicate_chunks": 3
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 51.06,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-037",
+      "split": "train",
+      "category": "multi_doc_synthesis",
+      "difficulty": "hard",
+      "answerable": true,
+      "question": "when is the holiday freeze where devs cant push normal updates and are people still on call?",
+      "ground_truth_answer": "The holiday deployment freeze runs from 20 December to 3 January (matching the company shutdown), during which only SEV1 and SEV2 fixes can deploy. On-call staff remain on rotation and are compensated separately (USD 150 per week stipend).",
+      "expected_pages": [
+        8,
+        9,
+        25
+      ],
+      "retrieved_pages": [
+        25,
+        25,
+        7,
+        19,
+        8,
+        19,
+        27,
+        28,
+        20,
+        29
+      ],
+      "page_hit": true,
+      "page_recall": 0.6666666666666666,
+      "precision": 0.4,
+      "ndcg": 0.6508205185601091,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 0.6666666666666666,
+          "precision": 0.4,
+          "ndcg": 0.6508205185601091,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 0.6666666666666666,
+          "precision": 0.2,
+          "ndcg": 0.6508205185601091,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 48.44,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-038",
+      "split": "train",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "answerable": false,
+      "question": "hey what's incantum ai's stock ticker symbol and current share price?",
+      "ground_truth_answer": "I do not know based on the available company information; the documents do not mention a stock ticker or share price for Incantum AI.",
+      "expected_pages": [],
+      "retrieved_pages": [
+        3,
+        3,
+        28,
+        3,
+        5,
+        23,
+        3,
+        23,
+        21,
+        9
+      ],
+      "page_hit": null,
+      "page_recall": null,
+      "precision": null,
+      "ndcg": null,
+      "reciprocal_rank": null,
+      "metrics_by_k": {},
+      "retrieval_latency_ms": 49.34,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-039",
+      "split": "train",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "answerable": false,
+      "question": "what exact salary does a senior backend engineer make at the northport office?",
+      "ground_truth_answer": "I do not know based on the available company information; the handbook states salary bands are set per role level and location and reviewed in April, without listing exact dollar salaries.",
+      "expected_pages": [],
+      "retrieved_pages": [
+        9,
+        4,
+        7,
+        22,
+        25,
+        22,
+        21,
+        19,
+        20,
+        25
+      ],
+      "page_hit": null,
+      "page_recall": null,
+      "precision": null,
+      "ndcg": null,
+      "reciprocal_rank": null,
+      "metrics_by_k": {},
+      "retrieval_latency_ms": 44.93,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "train-040",
+      "split": "train",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "answerable": false,
+      "question": "can i plug incantum ask into a live zoom meeting to transcribe video in real time?",
+      "ground_truth_answer": "I do not know based on the available company information; live Zoom video transcription is not described in the documentation (Ask indexes PDF, DOCX, PPTX, HTML, Markdown, and CSV files).",
+      "expected_pages": [],
+      "retrieved_pages": [
+        14,
+        23,
+        30,
+        14,
+        30,
+        21,
+        28,
+        29,
+        15,
+        5
+      ],
+      "page_hit": null,
+      "page_recall": null,
+      "precision": null,
+      "ndcg": null,
+      "reciprocal_rank": null,
+      "metrics_by_k": {},
+      "retrieval_latency_ms": 83.16,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    }
+  ]
+}

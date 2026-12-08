@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from config import get_settings
 from database import init_db, purge_expired
 from logger.logger import logging
 from model.health_models import HealthResponse
@@ -18,42 +19,38 @@ from routes.sources_router import router as sources_router
 
 logger = logging.getLogger(__name__)##used to add the cureent file name safely to the logging
 
-
-BASE_DIR = Path(__file__).resolve().parent##getting the correct location for the vector data storage 
-
+BASE_DIR = Path(__file__).resolve().parent##getting the correct location for the vector data storage
 STATIC_DIR = BASE_DIR / "static"
-
-# Folder containing the PDF(s) to ingest
-PDF_DIR = BASE_DIR / "knowledge"
-
-VECTOR_DB_PATH = BASE_DIR / "vector_db" / "incantum_company"
-
-COLLECTION_NAME = "incantum_company"
+SETTINGS = get_settings()
+COLLECTION_NAME = SETTINGS.collection_name
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings = get_settings()
+    app.state.settings = settings
+    print(f"\nStarting Incantum AI RAG application (env={settings.env}, variant={settings.chunker_variant})...")
 
-    print("\nStarting Incantum AI RAG application...")
-
-    # Create the idempotency table in Postgres (if missing) and
+    # Create the idempotency table (if missing) and
     # remove expired keys left over from earlier runs
     init_db()
     purge_expired()
 
     # Initialize ingestion pipeline
     ingestion = DocumentIngestion(
-        embedding_model="sentence-transformers/all-mpnet-base-v2",
-        chunk_size=1000,
-        chunk_overlap=150,
-        device="cpu"
+        embedding_model=settings.embedding_model,
+        chunk_size=settings.chunk_size,
+        chunk_overlap=settings.chunk_overlap,
+        device="cpu",
+        chunker_variant=settings.chunker_variant,
     )
 
-    # Load the existing vector DB if it has data, otherwise build a new one
+    # Load the existing vector DB if metadata matches, otherwise build a new one
     vectorstore = ingestion.load_or_create_vector_database(
-        path_name=str(PDF_DIR),
-        vector_name=str(VECTOR_DB_PATH),
-        collection_name=COLLECTION_NAME,
+        path_name=str(settings.pdf_dir),
+        vector_name=str(settings.vector_db_path),
+        collection_name=settings.collection_name,
+        rebuild_on_mismatch=settings.rebuild_on_mismatch,
     )
 
     # Make vectorstore accessible throughout the application
@@ -64,7 +61,7 @@ async def lifespan(app: FastAPI):
         f"{vectorstore._collection.count()}"
     )
 
-    print(f"Vector database: {VECTOR_DB_PATH}")
+    print(f"Vector database: {settings.vector_db_path}")
 
     yield
 
@@ -170,11 +167,18 @@ async def health_check(request: Request) -> HealthResponse:
         logger.exception("request_id=%s health check failed querying vectorstore", request_id)
         raise HTTPException(status_code=503, detail="Vectorstore unavailable") from exc
 
+    active_settings = getattr(request.app.state, "settings", SETTINGS)
+    col_name = getattr(getattr(vectorstore, "_collection", None), "name", None)
+    resolved_collection = (
+        col_name
+        if isinstance(col_name, str) and col_name.strip()
+        else active_settings.collection_name
+    )
     logger.info("request_id=%s health check ok vector_count=%d", request_id, vector_count)
     return HealthResponse(
         status="ok",
         request_id=request_id,
         vectorstore_ready=True,
-        collection=COLLECTION_NAME,
+        collection=resolved_collection,
         vector_count=vector_count,
     )

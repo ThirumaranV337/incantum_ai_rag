@@ -1,0 +1,63 @@
+{
+  "split": "train",
+  "winner": "combined",
+  "variants": [
+    {
+      "variant": "combined",
+      "collection": "incantum_company_dev_combined",
+      "chunk_count_meta": {
+        "chunk_overlap": 150,
+        "embedding_model": "sentence-transformers/all-mpnet-base-v2",
+        "headers_to_split_on": "#;##;###",
+        "chunker_variant": "combined",
+        "chunk_size": 1000
+      },
+      "recall@5": 0.9414,
+      "precision@5": 0.2541,
+      "ndcg@5": 0.9072,
+      "mrr@5": 0.9099,
+      "recall@10": 0.964,
+      "precision@10": 0.1324,
+      "ndcg@10": 0.9173,
+      "latency_ms": 63.24
+    },
+    {
+      "variant": "header_only",
+      "collection": "incantum_company_dev_header_only",
+      "chunk_count_meta": {
+        "chunker_variant": "header_only",
+        "embedding_model": "sentence-transformers/all-mpnet-base-v2",
+        "headers_to_split_on": "#;##;###",
+        "chunk_size": 1000,
+        "chunk_overlap": 150
+      },
+      "recall@5": 0.9324,
+      "precision@5": 0.2486,
+      "ndcg@5": 0.8992,
+      "mrr@5": 0.9099,
+      "recall@10": 0.964,
+      "precision@10": 0.1324,
+      "ndcg@10": 0.9138,
+      "latency_ms": 55.71
+    },
+    {
+      "variant": "recursive_only",
+      "collection": "incantum_company_dev_recursive_only",
+      "chunk_count_meta": {
+        "chunk_overlap": 150,
+        "chunk_size": 1000,
+        "chunker_variant": "recursive_only",
+        "embedding_model": "sentence-transformers/all-mpnet-base-v2",
+        "headers_to_split_on": "none"
+      },
+      "recall@5": 0.9234,
+      "precision@5": 0.2541,
+      "ndcg@5": 0.8264,
+      "mrr@5": 0.8162,
+      "recall@10": 0.991,
+      "precision@10": 0.1351,
+      "ndcg@10": 0.8489,
+      "latency_ms": 53.91
+    }
+  ]
+}

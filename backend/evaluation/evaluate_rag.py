@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -15,16 +16,23 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
 
-from model.eval_models import CategoryMetrics, EvalItemResult, EvalReport, EvalSummary, JudgeVerdict
+from config import AppEnv, ChunkerVariant, get_settings
+from model.eval_models import (
+    CategoryMetrics,
+    EvalItemResult,
+    EvalReport,
+    EvalSummary,
+    JudgeVerdict,
+    RetrievalMetricsAtK,
+)
+from rag_components.data_ingestion import DocumentIngestion
 from rag_components.source_utils import extract_sources_from_documents
 from routes.ask_router import DEFAULT_GROQ_BASE_URL, GROQ_MODEL, _build_messages, _format_context
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_DATASET_PATH = REPO_ROOT / "evaluation" / "rag_eval_dataset.json"
-DEFAULT_VECTOR_DB_PATH = BACKEND_DIR / "vector_db" / "incantum_company"
-DEFAULT_COLLECTION_NAME = "incantum_company"
-EMBEDDING_MODEL = "sentence-transformers/all-mpnet-base-v2"
+ALL_VARIANTS: tuple[ChunkerVariant, ...] = ("recursive_only", "header_only", "combined")
 
 REFUSAL_PATTERNS = (
     "do not know",
@@ -52,24 +60,58 @@ REFUSAL_PATTERNS = (
 def compute_retrieval_metrics(
     expected_pages: list[int],
     retrieved_pages: list[int],
-) -> tuple[bool, float, float]:
-    """Compute (page_hit, page_recall, reciprocal_rank) for a single answerable query."""
+    k: int | None = None,
+) -> RetrievalMetricsAtK:
+    """
+    Compute page-level Hit@k, Recall@k, Precision@k, nDCG@k, and MRR@k.
+
+    Duplicate-page rule for Precision@k and nDCG@k:
+      An expected page is credited at most once on its first-ranked occurrence in
+      retrieved_pages[:k]. Duplicate chunks from an already-credited page get
+      rel=0 so repeated chunks from one page cannot inflate Precision@k or nDCG@k.
+    """
+    cutoff = len(retrieved_pages) if k is None else max(k, 1)
+    top_k = retrieved_pages[:cutoff]
+    unique_pages = len(set(top_k))
+    duplicate_chunks = len(top_k) - unique_pages
+
     if not expected_pages:
-        return True, 1.0, 1.0
+        return RetrievalMetricsAtK(
+            k=cutoff,
+            page_hit=True,
+            recall=1.0,
+            precision=1.0,
+            ndcg=1.0,
+            mrr=1.0,
+            unique_pages=unique_pages,
+            duplicate_chunks=duplicate_chunks,
+        )
 
     expected_set = set(expected_pages)
-    retrieved_set = set(retrieved_pages)
-    hits = expected_set & retrieved_set
-    page_hit = len(hits) > 0
-    page_recall = len(hits) / len(expected_set)
+    seen_relevant: set[int] = set()
+    dcg = 0.0
+    mrr = 0.0
 
-    reciprocal_rank = 0.0
-    for rank, page in enumerate(retrieved_pages, start=1):
-        if page in expected_set:
-            reciprocal_rank = 1.0 / rank
-            break
+    for rank, page in enumerate(top_k, start=1):
+        if page in expected_set and page not in seen_relevant:
+            seen_relevant.add(page)
+            dcg += 1.0 / math.log2(rank + 1)
+            if mrr == 0.0:
+                mrr = 1.0 / rank
 
-    return page_hit, page_recall, reciprocal_rank
+    ideal_hits = min(len(expected_set), cutoff)
+    idcg = sum(1.0 / math.log2(rank + 1) for rank in range(1, ideal_hits + 1))
+
+    return RetrievalMetricsAtK(
+        k=cutoff,
+        page_hit=len(seen_relevant) > 0,
+        recall=len(seen_relevant) / len(expected_set),
+        precision=len(seen_relevant) / cutoff,
+        ndcg=(dcg / idcg) if idcg > 0 else 0.0,
+        mrr=mrr,
+        unique_pages=unique_pages,
+        duplicate_chunks=duplicate_chunks,
+    )
 
 
 def detect_refusal(answer: str) -> bool:
@@ -84,9 +126,7 @@ def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
     dot = sum(a * b for a, b in zip(vec_a, vec_b))
     norm_a = sum(a * a for a in vec_a) ** 0.5
     norm_b = sum(b * b for b in vec_b) ** 0.5
-    if norm_a == 0.0 or norm_b == 0.0:
-        return 0.0
-    return dot / (norm_a * norm_b)
+    return 0.0 if (norm_a == 0.0 or norm_b == 0.0) else dot / (norm_a * norm_b)
 
 
 def parse_judge_json(raw_text: str) -> JudgeVerdict:
@@ -102,61 +142,66 @@ def parse_judge_json(raw_text: str) -> JudgeVerdict:
     return JudgeVerdict.model_validate_json(cleaned)
 
 
-def _mean_or_none(values: list[float | int]) -> float | None:
-    if not values:
-        return None
-    return round(sum(values) / len(values), 4)
+def _mean(values: list[float | int]) -> float | None:
+    return round(sum(values) / len(values), 4) if values else None
 
 
 def aggregate_results(
     results: list[EvalItemResult],
-    k: int,
+    ks: list[int],
+    primary_k: int,
     mode: str,
     judge_enabled: bool,
 ) -> EvalSummary:
-    """Aggregate per-item metrics globally and by question category."""
+    """Aggregate per-item metrics globally, across k cutoffs, and by category."""
     answerable = [r for r in results if r.answerable]
     unanswerable = [r for r in results if not r.answerable]
 
-    def _build_cat_metrics(items: list[EvalItemResult]) -> CategoryMetrics:
+    def build_cat(items: list[EvalItemResult]) -> CategoryMetrics:
         ans = [r for r in items if r.answerable]
         unans = [r for r in items if not r.answerable]
-        hits = [1.0 if r.page_hit else 0.0 for r in ans if r.page_hit is not None]
-        recalls = [r.page_recall for r in ans if r.page_recall is not None]
-        rrs = [r.reciprocal_rank for r in ans if r.reciprocal_rank is not None]
-        sims = [r.semantic_similarity for r in ans if r.semantic_similarity is not None]
-        corr = [r.judge.correctness for r in items if r.judge is not None]
-        ground = [r.judge.groundedness for r in items if r.judge is not None]
-        rel = [r.judge.relevance for r in items if r.judge is not None]
-        ref_checks = [
-            1.0
-            if (
-                r.judge.refused_appropriately
-                if (r.judge is not None and r.judge.refused_appropriately is not None)
-                else bool(r.refused_detected)
-            )
-            else 0.0
-            for r in unans
-            if r.generated_answer is not None
-        ]
         return CategoryMetrics(
             count=len(items),
             answerable_count=len(ans),
-            page_hit_rate=_mean_or_none(hits),
-            mean_page_recall=_mean_or_none(recalls),
-            mrr=_mean_or_none(rrs),
-            mean_semantic_similarity=_mean_or_none(sims),
-            mean_correctness=_mean_or_none(corr),
-            mean_groundedness=_mean_or_none(ground),
-            mean_relevance=_mean_or_none(rel),
-            refusal_accuracy=_mean_or_none(ref_checks),
+            page_hit_rate=_mean([1.0 if r.page_hit else 0.0 for r in ans if r.page_hit is not None]),
+            mean_page_recall=_mean([r.page_recall for r in ans if r.page_recall is not None]),
+            mean_precision=_mean([r.precision for r in ans if r.precision is not None]),
+            mean_ndcg=_mean([r.ndcg for r in ans if r.ndcg is not None]),
+            mrr=_mean([r.reciprocal_rank for r in ans if r.reciprocal_rank is not None]),
+            mean_semantic_similarity=_mean([r.semantic_similarity for r in ans if r.semantic_similarity is not None]),
+            mean_correctness=_mean([r.judge.correctness for r in items if r.judge is not None]),
+            mean_groundedness=_mean([r.judge.groundedness for r in items if r.judge is not None]),
+            mean_relevance=_mean([r.judge.relevance for r in items if r.judge is not None]),
+            refusal_accuracy=_mean([
+                1.0
+                if (
+                    r.judge.refused_appropriately
+                    if (r.judge is not None and r.judge.refused_appropriately is not None)
+                    else bool(r.refused_detected)
+                )
+                else 0.0
+                for r in unans
+                if r.generated_answer is not None
+            ]),
         )
 
     grouped: dict[str, list[EvalItemResult]] = defaultdict(list)
     for item in results:
         grouped[item.category].append(item)
 
-    overall = _build_cat_metrics(results)
+    metrics_by_k: dict[str, dict[str, float | None]] = {}
+    for cutoff in ks:
+        key = str(cutoff)
+        per_k = [r.metrics_by_k[key] for r in answerable if key in r.metrics_by_k]
+        metrics_by_k[key] = {
+            "hit_rate": _mean([1.0 if m.page_hit else 0.0 for m in per_k]),
+            "recall": _mean([m.recall for m in per_k]),
+            "precision": _mean([m.precision for m in per_k]),
+            "ndcg": _mean([m.ndcg for m in per_k]),
+            "mrr": _mean([m.mrr for m in per_k]),
+        }
+
+    overall = build_cat(results)
     ret_latencies = [r.retrieval_latency_ms for r in results]
     gen_latencies = [r.generation_latency_ms for r in results if r.generation_latency_ms is not None]
 
@@ -164,40 +209,37 @@ def aggregate_results(
         total_questions=len(results),
         answerable_questions=len(answerable),
         unanswerable_questions=len(unanswerable),
-        k=k,
+        k=primary_k,
+        ks=ks,
         mode=mode,
         judge_enabled=judge_enabled,
         page_hit_rate=overall.page_hit_rate,
         mean_page_recall=overall.mean_page_recall,
+        mean_precision=overall.mean_precision,
+        mean_ndcg=overall.mean_ndcg,
         mrr=overall.mrr,
+        metrics_by_k=metrics_by_k,
         mean_retrieval_latency_ms=round(sum(ret_latencies) / len(ret_latencies), 2) if ret_latencies else 0.0,
-        mean_generation_latency_ms=_mean_or_none(gen_latencies),
+        mean_generation_latency_ms=_mean(gen_latencies),
         mean_semantic_similarity=overall.mean_semantic_similarity,
         mean_correctness=overall.mean_correctness,
         mean_groundedness=overall.mean_groundedness,
         mean_relevance=overall.mean_relevance,
         refusal_accuracy=overall.refusal_accuracy,
-        by_category={cat: _build_cat_metrics(cat_items) for cat, cat_items in sorted(grouped.items())},
+        by_category={cat: build_cat(cat_items) for cat, cat_items in sorted(grouped.items())},
     )
 
 
-def _create_eval_llm(streaming: bool = False) -> ChatOpenAI:
+def _create_eval_llm() -> ChatOpenAI:
     load_dotenv(BACKEND_DIR / ".env", override=True)
     api_key = os.getenv("GROQ_API", "").strip()
     if not api_key:
         raise RuntimeError("GROQ_API is not configured in backend/.env or environment")
     base_url = os.getenv("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).strip() or DEFAULT_GROQ_BASE_URL
-    return ChatOpenAI(
-        model=GROQ_MODEL,
-        base_url=base_url,
-        api_key=api_key,
-        streaming=streaming,
-        temperature=0,
-    )
+    return ChatOpenAI(model=GROQ_MODEL, base_url=base_url, api_key=api_key, streaming=False, temperature=0)
 
 
 def _invoke_with_retry(llm: ChatOpenAI, messages: list[Any], max_attempts: int = 4) -> str:
-    """Invoke LLM with simple exponential backoff on transient rate-limit/network errors."""
     delay = 2.0
     for attempt in range(1, max_attempts + 1):
         try:
@@ -212,89 +254,84 @@ def _invoke_with_retry(llm: ChatOpenAI, messages: list[Any], max_attempts: int =
     return ""
 
 
-def judge_answer(
-    judge_llm: ChatOpenAI,
-    question: str,
-    ground_truth: str,
-    generated_answer: str,
-    documents: list[Any],
-    answerable: bool,
-) -> JudgeVerdict:
-    """Evaluate answer correctness, groundedness, relevance, and refusal with LLM-as-a-judge."""
-    context = _format_context(documents)
-    system_prompt = (
-        "You are a strict RAG evaluator. Return ONLY valid JSON with keys: "
-        '"correctness" (int 1-5), "groundedness" (int 1-5), "relevance" (int 1-5), '
-        '"refused_appropriately" (bool or null), and "reason" (short string).\n'
-        "Scoring rubric:\n"
-        "- correctness: 5 if generated answer matches all key facts of ground truth (or properly refuses when unanswerable); 1 if wrong or fabricated.\n"
-        "- groundedness: 5 if every factual claim in generated answer is supported by retrieved context (or refuses when missing); 1 if hallucinated.\n"
-        "- relevance: 5 if directly and clearly answers the question; 1 if off-topic.\n"
-        "- refused_appropriately: true/false if answerable is false, null if answerable is true."
-    )
-    user_prompt = (
-        f"Answerable: {answerable}\n"
-        f"Question: {question}\n"
-        f"Ground Truth Answer: {ground_truth}\n"
-        f"Generated Answer: {generated_answer}\n\n"
-        f"Retrieved Context:\n{context}"
-    )
-    raw = _invoke_with_retry(
-        judge_llm,
-        [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)],
-    )
-    return parse_judge_json(raw)
-
-
-def load_eval_items(dataset_path: Path, split: str) -> list[dict[str, Any]]:
-    """Load questions from evaluation JSON for 'train', 'test', or 'all'."""
-    data = json.loads(dataset_path.read_text(encoding="utf-8"))
-    if split == "all":
-        return list(data.get("train", [])) + list(data.get("test", []))
-    if split not in ("train", "test"):
-        raise ValueError(f"Unsupported split '{split}'. Use 'train', 'test', or 'all'.")
-    return list(data.get(split, []))
-
-
 def run_evaluation(
     dataset_path: Path = DEFAULT_DATASET_PATH,
     split: str = "test",
-    k: int = 4,
+    k: int | None = None,
+    ks: list[int] | None = None,
     mode: str = "retrieval",
     use_judge: bool = False,
     limit: int | None = None,
     delay_seconds: float = 0.3,
+    env: AppEnv = "dev",
+    variant: ChunkerVariant | None = None,
+    vector_db_path: Path | None = None,
+    collection_name: str | None = None,
+    rebuild: bool = False,
     vectorstore: Any | None = None,
     embeddings: Any | None = None,
     answer_llm: ChatOpenAI | None = None,
     judge_llm: ChatOpenAI | None = None,
 ) -> EvalReport:
-    """Execute Stage A retrieval (and optional Stage B generation + judge) evaluation."""
-    items = load_eval_items(dataset_path, split)
+    """Execute Stage A retrieval (at multiple k cutoffs) and optional Stage B generation/judge."""
+    data = json.loads(dataset_path.read_text(encoding="utf-8"))
+    if split == "all":
+        items = list(data.get("train", [])) + list(data.get("test", []))
+    elif split in ("train", "test"):
+        items = list(data.get(split, []))
+    else:
+        raise ValueError(f"Unsupported split '{split}'. Use 'train', 'test', or 'all'.")
     if limit is not None:
         items = items[:limit]
 
+    resolved_ks = sorted(set(ks or ([k] if k is not None else [5, 10])))
+    primary_k = k if k is not None else resolved_ks[0]
+    max_k = max(resolved_ks)
+
+    settings = get_settings(
+        env=env,
+        chunker_variant=variant,
+        vector_db_path=vector_db_path,
+        collection_name=collection_name,
+    )
+
     if embeddings is None:
         embeddings = HuggingFaceEmbeddings(
-            model_name=EMBEDDING_MODEL,
+            model_name=settings.embedding_model,
             model_kwargs={"device": "cpu"},
             encode_kwargs={"normalize_embeddings": True},
         )
 
     if vectorstore is None:
-        vectorstore = Chroma(
-            collection_name=DEFAULT_COLLECTION_NAME,
-            persist_directory=str(DEFAULT_VECTOR_DB_PATH),
-            embedding_function=embeddings,
-        )
+        if variant is not None or rebuild:
+            ingestion = DocumentIngestion(
+                embedding_model=settings.embedding_model,
+                chunk_size=settings.chunk_size,
+                chunk_overlap=settings.chunk_overlap,
+                device="cpu",
+                chunker_variant=settings.chunker_variant,
+                embeddings=embeddings,
+            )
+            vectorstore = ingestion.load_or_create_vector_database(
+                path_name=str(settings.pdf_dir),
+                vector_name=str(settings.vector_db_path),
+                collection_name=settings.collection_name,
+                rebuild_on_mismatch=(rebuild and settings.env == "dev"),
+            )
+        else:
+            vectorstore = Chroma(
+                collection_name=settings.collection_name,
+                persist_directory=str(settings.vector_db_path),
+                embedding_function=embeddings,
+            )
 
     if mode == "full":
         if answer_llm is None:
-            answer_llm = _create_eval_llm(streaming=False)
+            answer_llm = _create_eval_llm()
         if use_judge and judge_llm is None:
-            judge_llm = _create_eval_llm(streaming=False)
+            judge_llm = _create_eval_llm()
 
-    retriever = vectorstore.as_retriever(search_kwargs={"k": k})
+    retriever = vectorstore.as_retriever(search_kwargs={"k": max_k})
     results: list[EvalItemResult] = []
 
     for idx, item in enumerate(items, start=1):
@@ -308,10 +345,14 @@ def run_evaluation(
         sources = extract_sources_from_documents(documents)
         retrieved_pages = [src.page for src in sources if src.page is not None]
 
+        metrics_by_k: dict[str, RetrievalMetricsAtK] = {}
+        primary_metrics: RetrievalMetricsAtK | None = None
         if answerable:
-            page_hit, page_recall, reciprocal_rank = compute_retrieval_metrics(expected_pages, retrieved_pages)
-        else:
-            page_hit, page_recall, reciprocal_rank = None, None, None
+            for cutoff in resolved_ks:
+                metrics_by_k[str(cutoff)] = compute_retrieval_metrics(expected_pages, retrieved_pages, k=cutoff)
+            primary_metrics = metrics_by_k.get(str(primary_k)) or compute_retrieval_metrics(
+                expected_pages, retrieved_pages, k=primary_k
+            )
 
         generated_answer: str | None = None
         generation_ms: float | None = None
@@ -322,7 +363,8 @@ def run_evaluation(
 
         if mode == "full" and answer_llm is not None:
             try:
-                messages = _build_messages(item["question"], documents)
+                gen_docs = documents[:primary_k]
+                messages = _build_messages(item["question"], gen_docs)
                 t_gen = time.perf_counter()
                 generated_answer = _invoke_with_retry(answer_llm, messages)
                 generation_ms = (time.perf_counter() - t_gen) * 1000
@@ -334,14 +376,22 @@ def run_evaluation(
                     semantic_similarity = round(cosine_similarity(ans_vec, gt_vec), 4)
 
                 if use_judge and judge_llm is not None:
-                    judge_verdict = judge_answer(
-                        judge_llm=judge_llm,
-                        question=item["question"],
-                        ground_truth=item["ground_truth_answer"],
-                        generated_answer=generated_answer,
-                        documents=documents,
-                        answerable=answerable,
+                    judge_system = (
+                        "You are a strict RAG evaluator. Return ONLY valid JSON with keys: "
+                        '"correctness" (int 1-5), "groundedness" (int 1-5), "relevance" (int 1-5), '
+                        '"refused_appropriately" (bool or null), and "reason" (short string).'
                     )
+                    judge_user = (
+                        f"Answerable: {answerable}\nQuestion: {item['question']}\n"
+                        f"Ground Truth Answer: {item['ground_truth_answer']}\n"
+                        f"Generated Answer: {generated_answer}\n\n"
+                        f"Retrieved Context:\n{_format_context(gen_docs)}"
+                    )
+                    raw_judge = _invoke_with_retry(
+                        judge_llm,
+                        [SystemMessage(content=judge_system), HumanMessage(content=judge_user)],
+                    )
+                    judge_verdict = parse_judge_json(raw_judge)
             except Exception as exc:
                 item_error = str(exc)
 
@@ -359,9 +409,12 @@ def run_evaluation(
                 ground_truth_answer=item["ground_truth_answer"],
                 expected_pages=expected_pages,
                 retrieved_pages=retrieved_pages,
-                page_hit=page_hit,
-                page_recall=page_recall,
-                reciprocal_rank=reciprocal_rank,
+                page_hit=primary_metrics.page_hit if primary_metrics else None,
+                page_recall=primary_metrics.recall if primary_metrics else None,
+                precision=primary_metrics.precision if primary_metrics else None,
+                ndcg=primary_metrics.ndcg if primary_metrics else None,
+                reciprocal_rank=primary_metrics.mrr if primary_metrics else None,
+                metrics_by_k=metrics_by_k,
                 retrieval_latency_ms=round(retrieval_ms, 2),
                 generated_answer=generated_answer,
                 generation_latency_ms=round(generation_ms, 2) if generation_ms is not None else None,
@@ -372,12 +425,23 @@ def run_evaluation(
             )
         )
 
-    summary = aggregate_results(results, k=k, mode=mode, judge_enabled=use_judge)
+    collection_meta = dict(getattr(getattr(vectorstore, "_collection", None), "metadata", None) or {})
+    rel_db_path = (
+        str(settings.vector_db_path.relative_to(REPO_ROOT))
+        if settings.vector_db_path.is_relative_to(REPO_ROOT)
+        else str(settings.vector_db_path)
+    )
     return EvalReport(
+        env=settings.env,
+        variant=variant or (collection_meta.get("chunker_variant") if collection_meta else None),
         split=split,
-        collection=DEFAULT_COLLECTION_NAME,
-        dataset_path=str(dataset_path.relative_to(REPO_ROOT)) if dataset_path.is_relative_to(REPO_ROOT) else dataset_path.name,
-        summary=summary,
+        collection=settings.collection_name,
+        vector_db_path=rel_db_path,
+        collection_metadata=collection_meta,
+        dataset_path=(
+            str(dataset_path.relative_to(REPO_ROOT)) if dataset_path.is_relative_to(REPO_ROOT) else dataset_path.name
+        ),
+        summary=aggregate_results(results, ks=resolved_ks, primary_k=primary_k, mode=mode, judge_enabled=use_judge),
         results=results,
     )
 
@@ -386,28 +450,98 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate Incantum AI RAG pipeline.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
     parser.add_argument("--split", choices=["train", "test", "all"], default="test")
-    parser.add_argument("--k", type=int, default=4)
+    parser.add_argument("--env", choices=["dev", "prod"], default="dev")
+    parser.add_argument("--variant", choices=list(ALL_VARIANTS), default=None)
+    parser.add_argument("--vector-db-path", type=Path, default=None)
+    parser.add_argument("--collection-name", type=str, default=None)
+    parser.add_argument("--k", type=int, default=None, help="Primary k cutoff (defaults to first value in --ks)")
+    parser.add_argument("--ks", type=int, nargs="+", default=[5, 10], help="Cutoffs to report (e.g. --ks 5 10)")
     parser.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
-    parser.add_argument("--judge", action="store_true", help="Enable LLM-as-a-judge scoring in full mode")
+    parser.add_argument("--judge", action="store_true")
+    parser.add_argument("--rebuild", action="store_true", help="Rebuild dev collection if chunker metadata mismatches")
+    parser.add_argument("--compare-variants", action="store_true", help="Evaluate all 3 dev chunker variants")
     parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument("--delay", type=float, default=0.3, help="Seconds to wait between LLM calls")
-    parser.add_argument("--output", type=Path, default=None, help="Optional path to write JSON evaluation report")
+    parser.add_argument("--delay", type=float, default=0.3)
+    parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
+
+    if args.compare_variants:
+        shared_embeddings = HuggingFaceEmbeddings(
+            model_name=get_settings(env="dev").embedding_model,
+            model_kwargs={"device": "cpu"},
+            encode_kwargs={"normalize_embeddings": True},
+        )
+        comparison: list[dict[str, Any]] = []
+        for variant_name in ALL_VARIANTS:
+            report = run_evaluation(
+                dataset_path=args.dataset,
+                split=args.split,
+                k=args.k,
+                ks=args.ks,
+                mode=args.mode,
+                use_judge=args.judge,
+                limit=args.limit,
+                delay_seconds=args.delay,
+                env="dev",
+                variant=variant_name,
+                rebuild=args.rebuild,
+                embeddings=shared_embeddings,
+            )
+            if args.output is not None:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                per_path = args.output.parent / f"{args.output.stem}_{variant_name}{args.output.suffix}"
+                per_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+
+            m5 = report.summary.metrics_by_k.get("5", {})
+            m10 = report.summary.metrics_by_k.get("10", {})
+            comparison.append({
+                "variant": variant_name,
+                "collection": report.collection,
+                "chunk_count_meta": report.collection_metadata,
+                "recall@5": m5.get("recall"),
+                "precision@5": m5.get("precision"),
+                "ndcg@5": m5.get("ndcg"),
+                "mrr@5": m5.get("mrr"),
+                "recall@10": m10.get("recall"),
+                "precision@10": m10.get("precision"),
+                "ndcg@10": m10.get("ndcg"),
+                "latency_ms": report.summary.mean_retrieval_latency_ms,
+            })
+
+        ranked = sorted(
+            comparison,
+            key=lambda row: (
+                row.get("recall@5") or 0.0,
+                row.get("ndcg@5") or 0.0,
+                row.get("recall@10") or 0.0,
+                row.get("precision@5") or 0.0,
+            ),
+            reverse=True,
+        )
+        payload = {"split": args.split, "winner": ranked[0]["variant"], "variants": ranked}
+        if args.output is not None:
+            args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        print(json.dumps(payload, indent=2))
+        return
 
     report = run_evaluation(
         dataset_path=args.dataset,
         split=args.split,
         k=args.k,
+        ks=args.ks,
         mode=args.mode,
         use_judge=args.judge,
         limit=args.limit,
         delay_seconds=args.delay,
+        env=args.env,
+        variant=args.variant,
+        vector_db_path=args.vector_db_path,
+        collection_name=args.collection_name,
+        rebuild=args.rebuild,
     )
-
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(report.model_dump_json(indent=2), encoding="utf-8")
-
     print(json.dumps(report.summary.model_dump(), indent=2))
 
 

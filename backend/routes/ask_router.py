@@ -225,7 +225,9 @@ async def ask_question(
         if vectorstore is None:
             raise HTTPException(status_code=500, detail="Vectorstore not initialized")
 
-        retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
+        settings = getattr(request.app.state, "settings", None)
+        retriever_k = getattr(settings, "retriever_k", 4)
+        retriever = vectorstore.as_retriever(search_kwargs={"k": retriever_k})
         documents = await run_in_threadpool(retriever.invoke, question)
         logger.info("request_id=%s retrieved_count=%d", request_id, len(documents))
 

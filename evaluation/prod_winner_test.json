@@ -1,0 +1,679 @@
+{
+  "env": "prod",
+  "variant": "combined",
+  "split": "test",
+  "collection": "incantum_company",
+  "vector_db_path": "backend\\vector_db\\prod\\incantum_company",
+  "collection_metadata": {
+    "headers_to_split_on": "#;##;###",
+    "chunker_variant": "combined",
+    "embedding_model": "sentence-transformers/all-mpnet-base-v2",
+    "chunk_size": 1000,
+    "chunk_overlap": 150
+  },
+  "dataset_path": "evaluation\\rag_eval_dataset.json",
+  "summary": {
+    "total_questions": 10,
+    "answerable_questions": 9,
+    "unanswerable_questions": 1,
+    "k": 5,
+    "ks": [
+      5,
+      10
+    ],
+    "mode": "retrieval",
+    "judge_enabled": false,
+    "page_hit_rate": 1.0,
+    "mean_page_recall": 0.7778,
+    "mean_precision": 0.2444,
+    "mean_ndcg": 0.7312,
+    "mrr": 0.8278,
+    "metrics_by_k": {
+      "5": {
+        "hit_rate": 1.0,
+        "recall": 0.7778,
+        "precision": 0.2444,
+        "ndcg": 0.7312,
+        "mrr": 0.8278
+      },
+      "10": {
+        "hit_rate": 1.0,
+        "recall": 0.8704,
+        "precision": 0.1444,
+        "ndcg": 0.7694,
+        "mrr": 0.8278
+      }
+    },
+    "mean_retrieval_latency_ms": 57.56,
+    "mean_generation_latency_ms": null,
+    "mean_semantic_similarity": null,
+    "mean_correctness": null,
+    "mean_groundedness": null,
+    "mean_relevance": null,
+    "refusal_accuracy": null,
+    "by_category": {
+      "multi_doc_synthesis": {
+        "count": 4,
+        "answerable_count": 4,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 0.5,
+        "mean_precision": 0.25,
+        "mean_ndcg": 0.5484,
+        "mrr": 0.8125,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "single_doc_reasoning": {
+        "count": 3,
+        "answerable_count": 3,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.2667,
+        "mean_ndcg": 0.7956,
+        "mrr": 0.7333,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "single_fact": {
+        "count": 2,
+        "answerable_count": 2,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.2,
+        "mean_ndcg": 1.0,
+        "mrr": 1.0,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "unanswerable": {
+        "count": 1,
+        "answerable_count": 0,
+        "page_hit_rate": null,
+        "mean_page_recall": null,
+        "mean_precision": null,
+        "mean_ndcg": null,
+        "mrr": null,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "test-001",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "did incantum build forge before or after opening the northport engineering office?",
+      "ground_truth_answer": "After: the Northport engineering hub opened in February 2024, and Incantum Forge launched later in September 2024.",
+      "expected_pages": [
+        6
+      ],
+      "retrieved_pages": [
+        3,
+        3,
+        5,
+        7,
+        6,
+        28,
+        9,
+        28,
+        23,
+        11
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 0.38685280723454163,
+      "reciprocal_rank": 0.2,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.38685280723454163,
+          "mrr": 0.2,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 0.38685280723454163,
+          "mrr": 0.2,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 67.32,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-002",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how far ahead do i have to ask if i wanna take two weeks off and how quick does my manager reply?",
+      "ground_truth_answer": "Leave requests longer than 5 days (such as two weeks) require 4 weeks of notice, and managers respond within 3 working days.",
+      "expected_pages": [
+        8
+      ],
+      "retrieved_pages": [
+        8,
+        8,
+        19,
+        25,
+        10,
+        7,
+        25,
+        27,
+        18,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 58.07,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-003",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "can i expense a beer with dinner while traveling for work?",
+      "ground_truth_answer": "No, alcohol is not reimbursable except at pre-approved client events (standard travel meals have a USD 70 per day per diem).",
+      "expected_pages": [
+        9
+      ],
+      "retrieved_pages": [
+        9,
+        10,
+        22,
+        21,
+        22,
+        22,
+        20,
+        8,
+        15,
+        23
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 52.54,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-004",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "hard",
+      "answerable": true,
+      "question": "until when can legacy setups still use tls 1.2 and what else gets shut down on that same day?",
+      "ground_truth_answer": "Legacy integrations may use TLS 1.2 until 31 March 2027, which is also the shutdown date for API v1.",
+      "expected_pages": [
+        11,
+        15,
+        29
+      ],
+      "retrieved_pages": [
+        25,
+        25,
+        20,
+        29,
+        19,
+        26,
+        25,
+        27,
+        12,
+        28
+      ],
+      "page_hit": true,
+      "page_recall": 0.3333333333333333,
+      "precision": 0.2,
+      "ndcg": 0.20210734650054757,
+      "reciprocal_rank": 0.25,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 0.3333333333333333,
+          "precision": 0.2,
+          "ndcg": 0.20210734650054757,
+          "mrr": 0.25,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 0.3333333333333333,
+          "precision": 0.1,
+          "ndcg": 0.20210734650054757,
+          "mrr": 0.25,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 63.69,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-005",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how long do query history logs stick around by default and can admins change that?",
+      "ground_truth_answer": "Query history is kept for 30 days by default before hard deletion, and administrators can configure it between 0 and 365 days in Incantum Vault.",
+      "expected_pages": [
+        12
+      ],
+      "retrieved_pages": [
+        12,
+        12,
+        27,
+        25,
+        27,
+        22,
+        26,
+        23,
+        27,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.2,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.1,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 56.33,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-006",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how does ask handle big tables when chunking docs so they don't get chopped in half?",
+      "ground_truth_answer": "With table-aware chunking (introduced in Release 4.2), tables are kept whole up to 1,500 tokens instead of being split at the default 512-token chunk limit.",
+      "expected_pages": [
+        14,
+        28
+      ],
+      "retrieved_pages": [
+        14,
+        17,
+        2,
+        14,
+        22,
+        15,
+        1,
+        15,
+        5,
+        20
+      ],
+      "page_hit": true,
+      "page_recall": 0.5,
+      "precision": 0.2,
+      "ndcg": 0.6131471927654584,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 0.5,
+          "precision": 0.2,
+          "ndcg": 0.6131471927654584,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 0.5,
+          "precision": 0.1,
+          "ndcg": 0.6131471927654584,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 58.22,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-007",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "hard",
+      "answerable": true,
+      "question": "if our business plan uptime drops to 98.5% for the month how much credit do we get back and how do we claim it?",
+      "ground_truth_answer": "The Business plan guarantees 99.9% uptime. At 98.5% (below 99.0% and at least 95.0%), the service credit is 25% of monthly fees for the affected plan (applied to future invoices) and must be requested within 30 days of month-end by emailing support@incantum.example.",
+      "expected_pages": [
+        20,
+        21,
+        23
+      ],
+      "retrieved_pages": [
+        23,
+        20,
+        22,
+        19,
+        25,
+        21,
+        9,
+        19,
+        27,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 0.6666666666666666,
+      "precision": 0.4,
+      "ndcg": 0.7653606369886217,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 0.6666666666666666,
+          "precision": 0.4,
+          "ndcg": 0.7653606369886217,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.3,
+          "ndcg": 0.9325210919548239,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 62.68,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-008",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "if we're on a monthly plan and cancel today do we get money back for the leftover days?",
+      "ground_truth_answer": "No. Monthly plans can be cancelled at any time and continue until the end of the paid month, and monthly fees are not refunded for partial months.",
+      "expected_pages": [
+        22,
+        23
+      ],
+      "retrieved_pages": [
+        23,
+        22,
+        25,
+        10,
+        22,
+        12,
+        21,
+        20,
+        22,
+        8
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.4,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 58.26,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-009",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "hard",
+      "answerable": true,
+      "question": "after a bad sev1 outage how fast do engineers have to write the postmortem and do customers get to read it?",
+      "ground_truth_answer": "A blameless postmortem is published within 5 business days (with action items due within 30 days). Postmortem summaries for customer-visible incidents are shared with affected Business and Enterprise customers, and customers who opened a P1 ticket during a SEV1 or SEV2 incident receive a post-incident summary within 5 business days.",
+      "expected_pages": [
+        20,
+        27
+      ],
+      "retrieved_pages": [
+        27,
+        26,
+        26,
+        27,
+        27,
+        19,
+        19,
+        13,
+        26,
+        20
+      ],
+      "page_hit": true,
+      "page_recall": 0.5,
+      "precision": 0.2,
+      "ndcg": 0.6131471927654584,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 0.5,
+          "precision": 0.2,
+          "ndcg": 0.6131471927654584,
+          "mrr": 1.0,
+          "unique_pages": 2,
+          "duplicate_chunks": 3
+        },
+        "10": {
+          "k": 10,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 0.7903864795495061,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 5
+        }
+      },
+      "retrieval_latency_ms": 52.48,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "test-010",
+      "split": "test",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "answerable": false,
+      "question": "who is incantum ai's biggest competitor in europe right now?",
+      "ground_truth_answer": "I do not know based on the available company information; the documents do not mention Incantum AI's competitors.",
+      "expected_pages": [],
+      "retrieved_pages": [
+        3,
+        3,
+        5,
+        28,
+        6,
+        28,
+        21,
+        1,
+        11,
+        1
+      ],
+      "page_hit": null,
+      "page_recall": null,
+      "precision": null,
+      "ndcg": null,
+      "reciprocal_rank": null,
+      "metrics_by_k": {},
+      "retrieval_latency_ms": 46.06,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    }
+  ]
+}

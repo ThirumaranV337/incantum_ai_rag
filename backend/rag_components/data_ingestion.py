@@ -1,28 +1,29 @@
-from pathlib import Path
 from hashlib import sha256
+from pathlib import Path
+from typing import Literal
 
-from langchain_core.documents import Document
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_pymupdf4llm import PyMuPDF4LLMLoader
-
 from langchain_text_splitters import (
     MarkdownHeaderTextSplitter,
     RecursiveCharacterTextSplitter,
 )
 
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
+ChunkerVariant = Literal["recursive_only", "header_only", "combined"]
+HEADERS_TO_SPLIT_ON = [
+    ("#", "Header 1"),
+    ("##", "Header 2"),
+    ("###", "Header 3"),
+]
 
 
 class DocumentIngestion:
     """
-    Complete PDF ingestion pipeline:
-
-    PDF
-      -> LangChain Documents
-      -> Markdown Header Splitting
-      -> Recursive Chunking
-      -> HuggingFace Embeddings
-      -> ChromaDB
+    Configurable PDF ingestion pipeline supporting three chunker variants:
+      - recursive_only
+      - header_only
+      - combined
     """
 
     def __init__(
@@ -31,45 +32,49 @@ class DocumentIngestion:
         chunk_size: int = 1000,
         chunk_overlap: int = 150,
         device: str = "cpu",
+        chunker_variant: ChunkerVariant = "combined",
+        embeddings: HuggingFaceEmbeddings | None = None,
     ):
+        if chunker_variant not in ("recursive_only", "header_only", "combined"):
+            raise ValueError(f"Unsupported chunker_variant: {chunker_variant}")
 
+        self.embedding_model = embedding_model
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
-
-        # Initialize embedding model only once
-        self.embeddings = HuggingFaceEmbeddings(
-            model_name=embedding_model,
-            model_kwargs={
-                "device": device
-            },
-            encode_kwargs={
-                "normalize_embeddings": True
-            }
+        self.chunker_variant: ChunkerVariant = chunker_variant
+        self.headers_signature = (
+            "none"
+            if chunker_variant == "recursive_only"
+            else ";".join(marker for marker, _name in HEADERS_TO_SPLIT_ON)
         )
 
-        # Markdown heading configuration
+        # Allow injecting shared/mocked embeddings without reloading weights across variants
+        self.embeddings = embeddings or HuggingFaceEmbeddings(
+            model_name=embedding_model,
+            model_kwargs={"device": device},
+            encode_kwargs={"normalize_embeddings": True},
+        )
+
         self.markdown_splitter = MarkdownHeaderTextSplitter(
-            headers_to_split_on=[
-                ("#", "Header 1"),
-                ("##", "Header 2"),
-                ("###", "Header 3"),
-            ],
+            headers_to_split_on=HEADERS_TO_SPLIT_ON,
             strip_headers=False,
         )
-
-        # Recursive chunking configuration
         self.text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
             add_start_index=True,
-            separators=[
-                "\n\n",
-                "\n",
-                ". ",
-                " ",
-                ""
-            ],
+            separators=["\n\n", "\n", ". ", " ", ""],
         )
+
+    def expected_collection_metadata(self) -> dict[str, str | int]:
+        """Return canonical chunking/embedding metadata persisted on the Chroma collection."""
+        return {
+            "chunker_variant": self.chunker_variant,
+            "chunk_size": self.chunk_size,
+            "chunk_overlap": self.chunk_overlap,
+            "embedding_model": self.embedding_model,
+            "headers_to_split_on": self.headers_signature,
+        }
 
     # ---------------------------------------------------------
     # 1. PDF -> LANGCHAIN DOCUMENTS
@@ -141,38 +146,24 @@ class DocumentIngestion:
         if not documents:
             raise ValueError("No documents provided for chunking.")
 
-        header_chunks = []
+        if self.chunker_variant == "recursive_only":
+            chunks = self.text_splitter.split_documents(documents)
+        else:
+            header_chunks = []
+            for document in documents:
+                split_docs = self.markdown_splitter.split_text(document.page_content)
+                for split_doc in split_docs:
+                    split_doc.metadata.update(document.metadata)
+                header_chunks.extend(split_docs)
 
-        # First preserve Markdown heading structure
-        for document in documents:
-
-            split_docs = self.markdown_splitter.split_text(
-                document.page_content
+            chunks = (
+                header_chunks
+                if self.chunker_variant == "header_only"
+                else self.text_splitter.split_documents(header_chunks)
             )
 
-            # Restore original PDF metadata
-            for split_doc in split_docs:
-
-                split_doc.metadata.update(
-                    document.metadata
-                )
-
-            header_chunks.extend(split_docs)
-
-        # Then control the chunk size
-        final_chunks = self.text_splitter.split_documents(
-            header_chunks
-        )
-
-        # Remove empty chunks
-        final_chunks = [
-            chunk
-            for chunk in final_chunks
-            if chunk.page_content.strip()
-        ]
-
-        print(f"Total chunks created: {len(final_chunks)}")
-
+        final_chunks = [chunk for chunk in chunks if chunk.page_content.strip()]
+        print(f"Total chunks created ({self.chunker_variant}): {len(final_chunks)}")
         return final_chunks
 
     # ---------------------------------------------------------
@@ -196,11 +187,12 @@ class DocumentIngestion:
             documents
         )
 
-        # Initialize persistent ChromaDB
+        # Initialize persistent ChromaDB with chunking metadata
         vectorstore = Chroma(
             collection_name=collection_name,
             persist_directory=vector_name,
             embedding_function=self.embeddings,
+            collection_metadata=self.expected_collection_metadata(),
         )
 
         # Generate deterministic IDs to avoid
@@ -210,8 +202,10 @@ class DocumentIngestion:
         for index, chunk in enumerate(chunks):
 
             unique_text = (
-                f"{chunk.metadata.get('source', '')}"
-                f"{chunk.metadata.get('page', '')}"
+                f"{self.chunker_variant}:"
+                f"{chunk.metadata.get('source', '')}:"
+                f"{chunk.metadata.get('page', '')}:"
+                f"{index}:"
                 f"{chunk.page_content}"
             )
 
@@ -302,10 +296,12 @@ class DocumentIngestion:
         path_name: str,
         vector_name: str,
         collection_name: str = "incantum_company",
+        rebuild_on_mismatch: bool = False,
     ):
         vector_path = Path(vector_name)
+        expected_meta = self.expected_collection_metadata()
 
-        # Reuse the existing database if it already has data
+        # Reuse the existing database only if chunking/embedding metadata matches
         if vector_path.exists() and any(vector_path.iterdir()):
             vectorstore = Chroma(
                 collection_name=collection_name,
@@ -314,16 +310,34 @@ class DocumentIngestion:
             )
 
             count = vectorstore._collection.count()
+            stored_meta = dict(vectorstore._collection.metadata or {})
+            mismatches = {
+                key: (expected_val, stored_meta.get(key))
+                for key, expected_val in expected_meta.items()
+                if stored_meta.get(key) != expected_val
+            }
 
-            if count > 0:
+            if count > 0 and not mismatches:
                 print(
-                    f"Existing vector database found "
-                    f"({count} chunks). Skipping ingestion."
+                    f"Existing vector database verified "
+                    f"({count} chunks, variant={self.chunker_variant})."
                 )
                 return vectorstore
 
+            if count > 0 and mismatches:
+                if not rebuild_on_mismatch:
+                    raise ValueError(
+                        f"Existing collection '{collection_name}' in '{vector_name}' "
+                        f"does not match requested chunking settings: {mismatches}"
+                    )
+                print(
+                    f"Collection '{collection_name}' metadata mismatch {mismatches}; "
+                    "rebuilding collection..."
+                )
+                vectorstore.delete_collection()
+
         # Otherwise build it from the PDF folder
-        print("No usable vector database found. Creating a new one...")
+        print(f"Building vector database (variant={self.chunker_variant})...")
 
         return self.pdf_to_vector_database(
             path_name=path_name,

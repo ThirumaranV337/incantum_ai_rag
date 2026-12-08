@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
         || /app/.venv/bin/pip install --retries 10 --timeout 120 --no-deps --index-url https://download.pytorch.org/whl/cpu torch) \
     && rm -f /tmp/requirements.txt /tmp/requirements-cpu.txt /tmp/req_*
 
-COPY main.py database.py ./
+COPY config.py main.py database.py ./
 COPY routes ./routes
 COPY model ./model
 COPY rag_components ./rag_components

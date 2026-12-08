@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -15,18 +16,34 @@ from evaluation.evaluate_rag import (
 
 
 class TestRagEvaluation(unittest.TestCase):
-    """Unit tests for Stage A retrieval and Stage B generation/judge evaluation logic."""
+    """Unit tests for Precision@k, nDCG@k duplicate rules, Recall@5/@10, and multi-index eval."""
 
-    def test_compute_retrieval_metrics(self) -> None:
-        hit, recall, mrr = compute_retrieval_metrics([8, 25], [3, 25, 10, 8])
-        self.assertTrue(hit)
-        self.assertEqual(recall, 1.0)
-        self.assertEqual(mrr, 0.5)
+    def test_compute_retrieval_metrics_and_duplicate_rule(self) -> None:
+        # Duplicate page 8 should be credited only once (at rank 1); rank 2 duplicate gets rel=0
+        metrics = compute_retrieval_metrics([8, 25], [8, 8, 25, 19], k=4)
+        self.assertTrue(metrics.page_hit)
+        self.assertEqual(metrics.recall, 1.0)
+        self.assertEqual(metrics.precision, 0.5)  # 2 unique relevant pages / k=4
+        self.assertEqual(metrics.mrr, 1.0)
+        self.assertEqual(metrics.unique_pages, 3)
+        self.assertEqual(metrics.duplicate_chunks, 1)
 
-        miss_hit, miss_recall, miss_mrr = compute_retrieval_metrics([14], [1, 2, 3])
-        self.assertFalse(miss_hit)
-        self.assertEqual(miss_recall, 0.0)
-        self.assertEqual(miss_mrr, 0.0)
+        expected_dcg = (1.0 / math.log2(1 + 1)) + (1.0 / math.log2(3 + 1))
+        expected_idcg = (1.0 / math.log2(1 + 1)) + (1.0 / math.log2(2 + 1))
+        self.assertAlmostEqual(metrics.ndcg, expected_dcg / expected_idcg, places=6)
+
+        # All duplicates of a single relevant page must NOT give precision=1.0 or ndcg=1.0 for 2 expected pages
+        dup_only = compute_retrieval_metrics([8, 25], [8, 8, 8, 8], k=4)
+        self.assertEqual(dup_only.recall, 0.5)
+        self.assertEqual(dup_only.precision, 0.25)
+        self.assertLess(dup_only.ndcg, 1.0)
+
+        miss = compute_retrieval_metrics([14], [1, 2, 3, 4, 5], k=5)
+        self.assertFalse(miss.page_hit)
+        self.assertEqual(miss.recall, 0.0)
+        self.assertEqual(miss.precision, 0.0)
+        self.assertEqual(miss.ndcg, 0.0)
+        self.assertEqual(miss.mrr, 0.0)
 
     def test_detect_refusal_and_cosine_and_parse_judge(self) -> None:
         self.assertTrue(detect_refusal("I do not know based on the available company information."))
@@ -41,7 +58,7 @@ class TestRagEvaluation(unittest.TestCase):
         self.assertEqual(verdict.correctness, 5)
         self.assertIsNone(verdict.refused_appropriately)
 
-    def test_run_evaluation_full_with_mocks(self) -> None:
+    def test_run_evaluation_reports_recall_at_5_and_10_and_custom_collection(self) -> None:
         dataset = {
             "train": [
                 {
@@ -52,7 +69,7 @@ class TestRagEvaluation(unittest.TestCase):
                     "category": "single_fact",
                     "difficulty": "easy",
                     "source_doc_ids": ["INC-DOC-001"],
-                    "source_pages": [3],
+                    "source_pages": [3, 9],
                     "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
                     "answerable": True,
                 },
@@ -72,14 +89,15 @@ class TestRagEvaluation(unittest.TestCase):
             "test": [],
         }
 
-        mock_retriever = MagicMock()
-        mock_retriever.invoke.return_value = [
-            SimpleNamespace(
-                page_content="Incantum AI is headquartered in Halcyon Bay.",
-                metadata={"file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf", "page": 2},
-            )
+        # Page 3 appears in top 5 (rank 1), page 9 appears at rank 7 (only caught at k=10)
+        docs_10 = [
+            SimpleNamespace(page_content=f"chunk-{p}", metadata={"file_name": "doc.pdf", "page": p - 1})
+            for p in [3, 3, 4, 5, 6, 7, 9, 10, 11, 12]
         ]
+        mock_retriever = MagicMock()
+        mock_retriever.invoke.return_value = docs_10
         mock_vectorstore = MagicMock()
+        mock_vectorstore._collection = SimpleNamespace(metadata={"chunker_variant": "header_only"})
         mock_vectorstore.as_retriever.return_value = mock_retriever
 
         mock_embeddings = MagicMock()
@@ -108,22 +126,28 @@ class TestRagEvaluation(unittest.TestCase):
             report = run_evaluation(
                 dataset_path=dataset_path,
                 split="train",
-                k=4,
+                ks=[5, 10],
                 mode="full",
                 use_judge=True,
                 delay_seconds=0.0,
+                env="dev",
+                variant="header_only",
+                vector_db_path=Path(tmpdir) / "custom_db",
+                collection_name="custom_col",
                 vectorstore=mock_vectorstore,
                 embeddings=mock_embeddings,
                 answer_llm=mock_answer_llm,
                 judge_llm=mock_judge_llm,
             )
 
-        self.assertEqual(report.summary.total_questions, 2)
-        self.assertEqual(report.summary.page_hit_rate, 1.0)
-        self.assertEqual(report.summary.mean_page_recall, 1.0)
-        self.assertEqual(report.summary.mrr, 1.0)
+        self.assertEqual(report.env, "dev")
+        self.assertEqual(report.variant, "header_only")
+        self.assertEqual(report.collection, "custom_col")
+        self.assertEqual(report.summary.metrics_by_k["5"]["recall"], 0.5)
+        self.assertEqual(report.summary.metrics_by_k["10"]["recall"], 1.0)
+        self.assertEqual(report.summary.metrics_by_k["5"]["precision"], 0.2)
+        self.assertEqual(report.summary.metrics_by_k["10"]["precision"], 0.2)
         self.assertEqual(report.summary.mean_correctness, 5.0)
-        self.assertEqual(report.summary.mean_groundedness, 5.0)
         self.assertEqual(report.summary.refusal_accuracy, 1.0)
 
 

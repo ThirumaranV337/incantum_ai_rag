@@ -24,11 +24,13 @@ def _get_vectorstore_or_503(request: Request) -> tuple[str, Any, str]:
         logger.warning("request_id=%s sources check failed: vectorstore not initialized", request_id)
         raise HTTPException(status_code=503, detail="Vectorstore not initialized")
 
+    settings = getattr(request.app.state, "settings", None)
+    fallback_collection = getattr(settings, "collection_name", DEFAULT_COLLECTION_NAME)
     collection_name = getattr(getattr(vectorstore, "_collection", None), "name", None)
     resolved_collection = (
         collection_name
         if isinstance(collection_name, str) and collection_name.strip()
-        else DEFAULT_COLLECTION_NAME
+        else fallback_collection
     )
     return request_id, vectorstore, resolved_collection
 

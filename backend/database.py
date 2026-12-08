@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from sqlalchemy import delete, event
 from sqlmodel import Session, SQLModel, create_engine
 
+from config import get_settings
 from model.idempotency_models import IdempotencyRecord, utcnow
 
 load_dotenv(override=True)
@@ -34,7 +35,7 @@ def _resolve_sqlite_url(raw_url: str) -> str:
     return cleaned
 
 
-DATABASE_URL = _resolve_sqlite_url(os.getenv("DATABASE_URL", ""))
+DATABASE_URL = _resolve_sqlite_url(get_settings().database_url)
 
 engine = create_engine(
     DATABASE_URL,
