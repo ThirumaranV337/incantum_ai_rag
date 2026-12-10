@@ -105,8 +105,8 @@ class TestRagEvaluation(unittest.TestCase):
 
         mock_answer_llm = MagicMock()
         mock_answer_llm.invoke.side_effect = [
-            SimpleNamespace(content="Incantum AI is based in Halcyon Bay."),
-            SimpleNamespace(content="I do not know based on the available company information."),
+            SimpleNamespace(content="Incantum AI is based in Halcyon Bay.", usage_metadata={"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}),
+            SimpleNamespace(content="I do not know based on the available company information.", usage_metadata={"input_tokens": 90, "output_tokens": 15, "total_tokens": 105}),
         ]
 
         mock_judge_llm = MagicMock()
@@ -120,12 +120,13 @@ class TestRagEvaluation(unittest.TestCase):
         ]
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            dataset_path = Path(tmpdir) / "eval.json"
-            dataset_path.write_text(json.dumps(dataset), encoding="utf-8")
+            dataset_path = Path(tmpdir) / "eval.jsonl"
+            lines = [json.dumps({**item, "version": "2.0", "split": "dev"}) for item in dataset["train"]]
+            dataset_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
             report = run_evaluation(
                 dataset_path=dataset_path,
-                split="train",
+                split="dev",
                 ks=[5, 10],
                 mode="full",
                 use_judge=True,
@@ -149,6 +150,11 @@ class TestRagEvaluation(unittest.TestCase):
         self.assertEqual(report.summary.metrics_by_k["10"]["precision"], 0.2)
         self.assertEqual(report.summary.mean_correctness, 5.0)
         self.assertEqual(report.summary.refusal_accuracy, 1.0)
+        self.assertEqual(report.summary.total_prompt_tokens, 190)
+        self.assertEqual(report.summary.total_completion_tokens, 35)
+        self.assertEqual(report.summary.total_tokens, 225)
+        self.assertGreaterEqual(report.summary.p95_retrieval_latency_ms, 0.0)
+        self.assertIn("5", report.summary.by_category["single_fact"].metrics_by_k)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 .venv
 .env
 .env.*
-vector_db/dev/
+vector_db/
 __pycache__/
 *.py[oc]
 *.egg-info

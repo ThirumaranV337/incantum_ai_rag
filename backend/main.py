@@ -51,14 +51,18 @@ async def lifespan(app: FastAPI):
         path_name=str(settings.pdf_dir),
         vector_name=str(settings.vector_db_path),
         collection_name=settings.collection_name,
-        rebuild_on_mismatch=settings.rebuild_on_mismatch,
+        rebuild_on_mismatch=settings.rebuild_on_mismatch or settings.rebuild_on_startup,
+        force_rebuild=settings.rebuild_on_startup,
     )
 
-    # Make vectorstore and optional hybrid+cross-encoder reranker accessible throughout the app
+    # Make vectorstore and optional hybrid/dense cross-encoder reranker accessible
     app.state.vectorstore = vectorstore
     app.state.reranker = (
-        HybridReranker(vectorstore=vectorstore, reranker_model=settings.reranker_model)
-        if settings.retrieval_mode == "hybrid_rerank"
+        HybridReranker(
+            vectorstore=vectorstore,
+            reranker_model=settings.reranker_model if settings.retrieval_mode in ("dense_rerank", "hybrid_rerank") else None,
+        )
+        if settings.retrieval_mode in ("hybrid", "dense_rerank", "hybrid_rerank")
         else None
     )
 

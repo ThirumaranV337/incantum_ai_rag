@@ -63,6 +63,19 @@ class TestHybridReranker(unittest.TestCase):
         self.assertIn("exact_winner", top_docs[0].page_content)
         self.assertIn("partial_match", top_docs[1].page_content)
 
+    def test_dense_rerank_skips_bm25_and_reranks_dense_candidates(self) -> None:
+        doc_low = Document(page_content="low relevance passage", metadata={"page": 1, "start_index": 0})
+        doc_high = Document(page_content="exact_winner dense passage", metadata={"page": 2, "start_index": 0})
+        mock_vectorstore = MagicMock()
+        mock_vectorstore._collection = SimpleNamespace(get=MagicMock(return_value={"documents": [], "metadatas": []}))
+        mock_vectorstore.similarity_search.return_value = [doc_low, doc_high]
+
+        reranker = HybridReranker(vectorstore=mock_vectorstore, reranker_model=None, cross_encoder=_FakeCrossEncoder())
+        top_docs = reranker.retrieve_dense_and_rerank("query", candidate_k=10, top_k=1)
+        mock_vectorstore.similarity_search.assert_called_once_with("query", k=10)
+        self.assertEqual(len(top_docs), 1)
+        self.assertIn("exact_winner", top_docs[0].page_content)
+
 
 if __name__ == "__main__":
     unittest.main()

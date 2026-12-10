@@ -9,7 +9,7 @@ Full-stack company Q&A RAG application with a **FastAPI** backend (`backend/`) a
 ```text
 incantum_ai_rag/
 ├── backend/                          # FastAPI RAG API, ChromaDB, SQLite idempotency, Dockerfile
-│   ├── config.py                     # dev/prod AppSettings (APP_ENV, chunker, retrieval_mode, reranker)
+│   ├── config.py                     # dev/prod AppSettings (APP_ENV, chunker, retrieval_mode, reranker, rebuild_on_startup)
 │   ├── main.py                       # App lifespan, CORS, request_id logging, /, /ui, /health
 │   ├── database.py                   # SQLite SQLModel engine (dev_idempotency.db / idempotency.db)
 │   ├── check_db.py                   # SQLite table & connectivity check
@@ -18,14 +18,14 @@ incantum_ai_rag/
 │   │   └── sources_router.py         # GET /sources/ & GET /sources/{file_name}
 │   ├── model/                        # Pydantic & SQLModel schemas (ask, health, sources, eval, idempotency)
 │   ├── rag_components/
-│   │   ├── data_ingestion.py         # Configurable chunkers (recursive_only, header_only, combined) + metadata check
-│   │   ├── hybrid_reranker.py        # Hybrid (all-mpnet-base-v2 + BM25 RRF) + CrossEncoder reranker
+│   │   ├── data_ingestion.py         # Configurable chunkers (recursive_only, header_only, combined), metadata check, force_rebuild
+│   │   ├── hybrid_reranker.py        # Dense/Hybrid (all-mpnet-base-v2 + BM25 RRF) + CrossEncoder reranker (dense_rerank / hybrid_rerank)
 │   │   └── source_utils.py           # Sanitized SourceChunk formatting & pagination helpers
-│   ├── evaluation/evaluate_rag.py    # Multi-index RAG evaluator (Precision@k, nDCG@k, Recall@k, MRR@k, LLM judge)
+│   ├── evaluation/evaluate_rag.py    # Multi-index & 4-mode evaluator (Recall@k, Precision@k, nDCG@k, MRR@k, P95 latency, tokens, judge)
 │   ├── static/                       # Lightweight HTML/CSS SSE chat UI served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
-│   ├── vector_db/                    # Persistent ChromaDB collections (dev/<variant>, prod/incantum_company)
-│   ├── tests/                        # unittest suite (31 tests: API, eval, ingestion, reranker)
+│   ├── vector_db/                    # Local ChromaDB collections (excluded from Docker context; rebuilt at container startup)
+│   ├── tests/                        # unittest suite (32 tests: API, eval, ingestion, reranker)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── frontend/                         # Next.js 16.5.0 (App Router) + Tailwind CSS chat UI
@@ -35,12 +35,12 @@ incantum_ai_rag/
 │   ├── tests/chatApi.test.ts         # node:test unit suite (11 tests)
 │   ├── Dockerfile
 │   └── package.json
-├── evaluation/                       # Evaluation & confirmation JSON datasets and benchmark outputs
-├── docker-compose.yml                # Combined backend (APP_ENV=prod) + frontend container orchestration
+├── evaluation/                       # v2.0 JSONL dataset (rag_eval_v2.jsonl, DATASET_CARD.md), EVALUATION_REPORT.md, and run JSONs
+├── docker-compose.yml                # Combined backend (APP_ENV=prod, REBUILD_ON_STARTUP=true) + frontend container orchestration
 ├── specs/                            # API and frontend specifications
 ├── agents/                           # Agent & review guidelines
 ├── docs/                             # Reference PDFs and review PDFs
-└── Review/                           # Verification reports (review1.md - 2026-12-09_review6.md)
+└── Review/                           # Verification reports (review1.md - 2026-12-10_review7.md)
 ```
 
 ---
@@ -66,10 +66,11 @@ DATABASE_URL=sqlite:///data/idempotency.db
 Environment presets (`backend/.env.dev` and `backend/.env.prod`) configure `APP_ENV` (`dev` | `prod`):
 - `APP_ENV` — `dev` (uses `vector_db/dev/<variant>` and `data/dev_idempotency.db`) or `prod` (uses `vector_db/prod/incantum_company` and `data/idempotency.db`)
 - `CHUNKER_VARIANT` — `combined` (default winner), `header_only`, or `recursive_only`
-- `RETRIEVAL_MODE` — `hybrid_rerank` (default) or `bi_encoder`
-- `CANDIDATE_K` — hybrid candidate pool size (`30` default)
+- `RETRIEVAL_MODE` — `hybrid_rerank` (default), `dense_rerank` (dense + Cross-Encoder, no BM25), `hybrid`, `dense` (or legacy `bi_encoder`)
+- `CANDIDATE_K` — candidate pool size (`30` default)
 - `RETRIEVER_K` — final reranked chunks passed to the LLM (`5` default)
 - `RERANKER_MODEL` — defaults to `cross-encoder/ms-marco-MiniLM-L-12-v2`
+- `REBUILD_ON_STARTUP` — `false` locally by default; `true` in `docker-compose.yml` so the backend container rebuilds ChromaDB from `backend/knowledge/` at startup instead of copying host `vector_db/`
 - `GROQ_BASE_URL` — defaults to `https://api.groq.com/openai/v1` (model: `openai/gpt-oss-120b`)
 - `ALLOWED_ORIGINS` — comma-separated origins for CORS (defaults to `http://localhost:*` and `http://127.0.0.1:*`)
 
@@ -115,7 +116,7 @@ docker compose up --build
 - Backend Health: `http://127.0.0.1:8000/health`
 - Stop containers: `docker compose down`
 
-*(SQLite data inside the backend container is persisted in the `backend_data` Docker volume at `/app/data`.)*
+*(Host `vector_db/` is excluded via `backend/.dockerignore`; `REBUILD_ON_STARTUP=true` rebuilds the `prod` ChromaDB index from `backend/knowledge/` on container startup so no stale host index is baked in. SQLite data inside the backend container is persisted in the `backend_data` Docker volume at `/app/data`.)*
 
 ---
 
@@ -142,7 +143,11 @@ uv run python -m unittest discover -s tests -v
 
 ### RAG Evaluation (`backend/`)
 ```bat
-uv run python -m evaluation.evaluate_rag --env prod --variant combined --split test --retrieval-mode hybrid_rerank --candidate-k 30 --ks 4 5 6 8
+REM Compare dense, hybrid, dense_rerank, and hybrid_rerank on dev (retrieval only)
+uv run python -m evaluation.evaluate_rag --env dev --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split dev --compare-retrieval-modes --candidate-k 30 --ks 5 10 --retrieval-only
+
+REM Full end-to-end sealed_test run on prod winner
+uv run python -m evaluation.evaluate_rag --env prod --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split sealed_test --retrieval-mode hybrid_rerank --candidate-k 30 --ks 5 10 --judge-k 5
 ```
 
 ### Frontend (`frontend/`)

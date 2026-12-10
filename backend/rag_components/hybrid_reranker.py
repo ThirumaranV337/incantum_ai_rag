@@ -103,6 +103,12 @@ class HybridReranker:
         ranked = sorted(zip(scores, documents), key=lambda item: float(item[0]), reverse=True)
         return [doc for _score, doc in ranked[:top_k]]
 
+    def retrieve_dense_and_rerank(self, query: str, candidate_k: int = 30, top_k: int = 5) -> list[Document]:
+        """Retrieve candidate_k dense Bi-Encoder chunks (no BM25), then cross-encoder rerank to top_k."""
+        fetch_k = min(candidate_k, len(self.documents)) if self.documents else candidate_k
+        candidates = self.vectorstore.similarity_search(query, k=fetch_k)
+        return self.rerank(query, candidates, top_k=top_k)
+
     def retrieve_and_rerank(self, query: str, candidate_k: int = 40, top_k: int = 5) -> list[Document]:
         """Run hybrid retrieval for candidate_k chunks, then cross-encoder rerank to top_k."""
         candidates = self.retrieve_hybrid(query, candidate_k=candidate_k)

@@ -19,6 +19,7 @@ from langchain_openai import ChatOpenAI
 from config import AppEnv, ChunkerVariant, get_settings
 from model.eval_models import (
     CategoryMetrics,
+    EvalDatasetRecord,
     EvalItemResult,
     EvalReport,
     EvalSummary,
@@ -32,8 +33,9 @@ from routes.ask_router import DEFAULT_GROQ_BASE_URL, GROQ_MODEL, _build_messages
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
-DEFAULT_DATASET_PATH = REPO_ROOT / "evaluation" / "rag_eval_dataset.json"
+DEFAULT_DATASET_PATH = REPO_ROOT / "evaluation" / "rag_eval_v2.jsonl"
 ALL_VARIANTS: tuple[ChunkerVariant, ...] = ("recursive_only", "header_only", "combined")
+ALL_RETRIEVAL_MODES = ("dense", "hybrid", "dense_rerank", "hybrid_rerank")
 
 REFUSAL_PATTERNS = (
     "do not know",
@@ -147,6 +149,14 @@ def _mean(values: list[float | int]) -> float | None:
     return round(sum(values) / len(values), 4) if values else None
 
 
+def _p95(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    idx = min(len(ordered) - 1, max(0, math.ceil(0.95 * len(ordered)) - 1))
+    return round(ordered[idx], 2)
+
+
 def aggregate_results(
     results: list[EvalItemResult],
     ks: list[int],
@@ -161,6 +171,18 @@ def aggregate_results(
     def build_cat(items: list[EvalItemResult]) -> CategoryMetrics:
         ans = [r for r in items if r.answerable]
         unans = [r for r in items if not r.answerable]
+        cat_by_k: dict[str, dict[str, float | None]] = {}
+        for cutoff in ks:
+            key = str(cutoff)
+            per_k = [r.metrics_by_k[key] for r in ans if key in r.metrics_by_k]
+            cat_by_k[key] = {
+                "hit_rate": _mean([1.0 if m.page_hit else 0.0 for m in per_k]),
+                "recall": _mean([m.recall for m in per_k]),
+                "precision": _mean([m.precision for m in per_k]),
+                "ndcg": _mean([m.ndcg for m in per_k]),
+                "mrr": _mean([m.mrr for m in per_k]),
+            }
+
         return CategoryMetrics(
             count=len(items),
             answerable_count=len(ans),
@@ -169,6 +191,7 @@ def aggregate_results(
             mean_precision=_mean([r.precision for r in ans if r.precision is not None]),
             mean_ndcg=_mean([r.ndcg for r in ans if r.ndcg is not None]),
             mrr=_mean([r.reciprocal_rank for r in ans if r.reciprocal_rank is not None]),
+            metrics_by_k=cat_by_k,
             mean_semantic_similarity=_mean([r.semantic_similarity for r in ans if r.semantic_similarity is not None]),
             mean_correctness=_mean([r.judge.correctness for r in items if r.judge is not None]),
             mean_groundedness=_mean([r.judge.groundedness for r in items if r.judge is not None]),
@@ -190,18 +213,6 @@ def aggregate_results(
     for item in results:
         grouped[item.category].append(item)
 
-    metrics_by_k: dict[str, dict[str, float | None]] = {}
-    for cutoff in ks:
-        key = str(cutoff)
-        per_k = [r.metrics_by_k[key] for r in answerable if key in r.metrics_by_k]
-        metrics_by_k[key] = {
-            "hit_rate": _mean([1.0 if m.page_hit else 0.0 for m in per_k]),
-            "recall": _mean([m.recall for m in per_k]),
-            "precision": _mean([m.precision for m in per_k]),
-            "ndcg": _mean([m.ndcg for m in per_k]),
-            "mrr": _mean([m.mrr for m in per_k]),
-        }
-
     overall = build_cat(results)
     ret_latencies = [r.retrieval_latency_ms for r in results]
     gen_latencies = [r.generation_latency_ms for r in results if r.generation_latency_ms is not None]
@@ -219,9 +230,14 @@ def aggregate_results(
         mean_precision=overall.mean_precision,
         mean_ndcg=overall.mean_ndcg,
         mrr=overall.mrr,
-        metrics_by_k=metrics_by_k,
+        metrics_by_k=overall.metrics_by_k,
         mean_retrieval_latency_ms=round(sum(ret_latencies) / len(ret_latencies), 2) if ret_latencies else 0.0,
+        p95_retrieval_latency_ms=_p95(ret_latencies) or 0.0,
         mean_generation_latency_ms=_mean(gen_latencies),
+        p95_generation_latency_ms=_p95(gen_latencies),
+        total_prompt_tokens=sum(r.prompt_tokens for r in results),
+        total_completion_tokens=sum(r.completion_tokens for r in results),
+        total_tokens=sum(r.total_tokens for r in results),
         mean_semantic_similarity=overall.mean_semantic_similarity,
         mean_correctness=overall.mean_correctness,
         mean_groundedness=overall.mean_groundedness,
@@ -240,24 +256,49 @@ def _create_eval_llm() -> ChatOpenAI:
     return ChatOpenAI(model=GROQ_MODEL, base_url=base_url, api_key=api_key, streaming=False, temperature=0)
 
 
-def _invoke_with_retry(llm: ChatOpenAI, messages: list[Any], max_attempts: int = 4) -> str:
+def _invoke_with_retry(llm: ChatOpenAI, messages: list[Any], max_attempts: int = 4) -> tuple[str, int, int, int]:
     delay = 2.0
     for attempt in range(1, max_attempts + 1):
         try:
             response = llm.invoke(messages)
             content = getattr(response, "content", "")
-            return content if isinstance(content, str) else str(content)
+            text = content if isinstance(content, str) else str(content)
+            usage = getattr(response, "usage_metadata", None) or {}
+            if not usage:
+                usage = (getattr(response, "response_metadata", None) or {}).get("token_usage") or {}
+            in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+            out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
+            tot_tok = int(usage.get("total_tokens") or (in_tok + out_tok))
+            return text, in_tok, out_tok, tot_tok
         except Exception:
             if attempt == max_attempts:
                 raise
             time.sleep(delay)
             delay *= 2
-    return ""
+    return "", 0, 0, 0
+
+
+def _load_dataset_items(dataset_path: Path, split: str) -> list[dict[str, Any]]:
+    """Load items from either v2 .jsonl (validated) or legacy .json split files."""
+    if dataset_path.suffix.lower() == ".jsonl":
+        records = [
+            EvalDatasetRecord.model_validate_json(line).model_dump()
+            for line in dataset_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if split == "all":
+            return records
+        return [r for r in records if r["split"] == split]
+
+    data = json.loads(dataset_path.read_text(encoding="utf-8"))
+    if split == "all":
+        return list(data.get("train", [])) + list(data.get("test", []))
+    return list(data.get(split, []))
 
 
 def run_evaluation(
     dataset_path: Path = DEFAULT_DATASET_PATH,
-    split: str = "test",
+    split: str = "dev",
     k: int | None = None,
     ks: list[int] | None = None,
     mode: str = "retrieval",
@@ -269,8 +310,8 @@ def run_evaluation(
     vector_db_path: Path | None = None,
     collection_name: str | None = None,
     rebuild: bool = False,
-    retrieval_mode: str = "bi_encoder",
-    candidate_k: int = 40,
+    retrieval_mode: str = "dense",
+    candidate_k: int = 30,
     reranker_model: str | None = None,
     vectorstore: Any | None = None,
     embeddings: Any | None = None,
@@ -279,19 +320,14 @@ def run_evaluation(
     judge_llm: ChatOpenAI | None = None,
 ) -> EvalReport:
     """Execute Stage A retrieval (at multiple k cutoffs) and optional Stage B generation/judge."""
-    data = json.loads(dataset_path.read_text(encoding="utf-8"))
-    if split == "all":
-        items = list(data.get("train", [])) + list(data.get("test", []))
-    elif split in ("train", "test"):
-        items = list(data.get(split, []))
-    else:
-        raise ValueError(f"Unsupported split '{split}'. Use 'train', 'test', or 'all'.")
+    items = _load_dataset_items(dataset_path, split)
     if limit is not None:
         items = items[:limit]
 
     resolved_ks = sorted(set(ks or ([k] if k is not None else [5, 10])))
     primary_k = k if k is not None else resolved_ks[0]
     max_k = max(resolved_ks)
+    norm_mode = "dense" if retrieval_mode == "bi_encoder" else retrieval_mode
 
     settings = get_settings(
         env=env,
@@ -337,10 +373,10 @@ def run_evaluation(
         if use_judge and judge_llm is None:
             judge_llm = _create_eval_llm()
 
-    if retrieval_mode in ("hybrid", "hybrid_rerank") and reranker is None:
+    if norm_mode in ("hybrid", "dense_rerank", "hybrid_rerank") and reranker is None:
         reranker = HybridReranker(
             vectorstore=vectorstore,
-            reranker_model=resolved_reranker_model if retrieval_mode == "hybrid_rerank" else None,
+            reranker_model=resolved_reranker_model if norm_mode in ("dense_rerank", "hybrid_rerank") else None,
         )
     retriever = None if reranker is not None else vectorstore.as_retriever(search_kwargs={"k": max_k})
     results: list[EvalItemResult] = []
@@ -350,9 +386,11 @@ def run_evaluation(
         answerable = bool(item.get("answerable", True))
 
         t0 = time.perf_counter()
-        if retrieval_mode == "hybrid_rerank" and reranker is not None:
+        if norm_mode == "hybrid_rerank" and reranker is not None:
             documents = reranker.retrieve_and_rerank(item["question"], candidate_k=candidate_k, top_k=max_k)
-        elif retrieval_mode == "hybrid" and reranker is not None:
+        elif norm_mode == "dense_rerank" and reranker is not None:
+            documents = reranker.retrieve_dense_and_rerank(item["question"], candidate_k=candidate_k, top_k=max_k)
+        elif norm_mode == "hybrid" and reranker is not None:
             documents = reranker.retrieve_hybrid(item["question"], candidate_k=max(candidate_k, max_k))[:max_k]
         else:
             documents = retriever.invoke(item["question"])
@@ -372,6 +410,9 @@ def run_evaluation(
 
         generated_answer: str | None = None
         generation_ms: float | None = None
+        prompt_tokens = 0
+        completion_tokens = 0
+        total_tokens = 0
         semantic_similarity: float | None = None
         refused_detected: bool | None = None
         judge_verdict: JudgeVerdict | None = None
@@ -382,7 +423,7 @@ def run_evaluation(
                 gen_docs = documents[:primary_k]
                 messages = _build_messages(item["question"], gen_docs)
                 t_gen = time.perf_counter()
-                generated_answer = _invoke_with_retry(answer_llm, messages)
+                generated_answer, prompt_tokens, completion_tokens, total_tokens = _invoke_with_retry(answer_llm, messages)
                 generation_ms = (time.perf_counter() - t_gen) * 1000
                 refused_detected = detect_refusal(generated_answer)
 
@@ -403,7 +444,7 @@ def run_evaluation(
                         f"Generated Answer: {generated_answer}\n\n"
                         f"Retrieved Context:\n{_format_context(gen_docs)}"
                     )
-                    raw_judge = _invoke_with_retry(
+                    raw_judge, _ji, _jo, _jt = _invoke_with_retry(
                         judge_llm,
                         [SystemMessage(content=judge_system), HumanMessage(content=judge_user)],
                     )
@@ -434,6 +475,9 @@ def run_evaluation(
                 retrieval_latency_ms=round(retrieval_ms, 2),
                 generated_answer=generated_answer,
                 generation_latency_ms=round(generation_ms, 2) if generation_ms is not None else None,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
                 semantic_similarity=semantic_similarity,
                 refused_detected=refused_detected,
                 judge=judge_verdict,
@@ -450,9 +494,9 @@ def run_evaluation(
     return EvalReport(
         env=settings.env,
         variant=variant or (collection_meta.get("chunker_variant") if collection_meta else None),
-        retrieval_mode=retrieval_mode,
-        candidate_k=candidate_k if retrieval_mode in ("hybrid", "hybrid_rerank") else None,
-        reranker_model=resolved_reranker_model if retrieval_mode == "hybrid_rerank" else None,
+        retrieval_mode=norm_mode,
+        candidate_k=candidate_k if norm_mode in ("hybrid", "dense_rerank", "hybrid_rerank") else None,
+        reranker_model=resolved_reranker_model if norm_mode in ("dense_rerank", "hybrid_rerank") else None,
         split=split,
         collection=settings.collection_name,
         vector_db_path=rel_db_path,
@@ -468,24 +512,85 @@ def run_evaluation(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate Incantum AI RAG pipeline.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
-    parser.add_argument("--split", choices=["train", "test", "all"], default="test")
+    parser.add_argument("--split", choices=["dev", "sealed_test", "train", "test", "all"], default="dev")
     parser.add_argument("--env", choices=["dev", "prod"], default="dev")
-    parser.add_argument("--variant", choices=list(ALL_VARIANTS), default=None)
+    parser.add_argument("--variant", choices=list(ALL_VARIANTS), default="combined")
     parser.add_argument("--vector-db-path", type=Path, default=None)
     parser.add_argument("--collection-name", type=str, default=None)
-    parser.add_argument("--retrieval-mode", choices=["bi_encoder", "hybrid", "hybrid_rerank"], default="bi_encoder")
-    parser.add_argument("--candidate-k", type=int, default=40)
+    parser.add_argument(
+        "--retrieval-mode",
+        choices=["dense", "bi_encoder", "hybrid", "dense_rerank", "hybrid_rerank"],
+        default="dense",
+    )
+    parser.add_argument("--candidate-k", type=int, default=30)
     parser.add_argument("--reranker-model", type=str, default=None)
     parser.add_argument("--k", type=int, default=None, help="Primary k cutoff (defaults to first value in --ks)")
     parser.add_argument("--ks", type=int, nargs="+", default=[5, 10], help="Cutoffs to report (e.g. --ks 5 10)")
     parser.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
     parser.add_argument("--judge", action="store_true")
-    parser.add_argument("--rebuild", action="store_true", help="Rebuild dev collection if chunker metadata mismatches")
-    parser.add_argument("--compare-variants", action="store_true", help="Evaluate all 3 dev chunker variants")
+    parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("--compare-variants", action="store_true")
+    parser.add_argument("--compare-retrieval-modes", action="store_true", help="Compare dense, hybrid, dense_rerank, hybrid_rerank")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--delay", type=float, default=0.3)
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
+
+    if args.compare_retrieval_modes:
+        settings = get_settings(env=args.env, chunker_variant=args.variant)
+        shared_embeddings = HuggingFaceEmbeddings(
+            model_name=settings.embedding_model,
+            model_kwargs={"device": "cpu"},
+            encode_kwargs={"normalize_embeddings": True},
+        )
+        vs = Chroma(
+            collection_name=settings.collection_name,
+            persist_directory=str(settings.vector_db_path),
+            embedding_function=shared_embeddings,
+        )
+        shared_reranker = HybridReranker(
+            vectorstore=vs,
+            reranker_model=args.reranker_model or settings.reranker_model,
+        )
+        rows = []
+        for rmode in ALL_RETRIEVAL_MODES:
+            rep = run_evaluation(
+                dataset_path=args.dataset,
+                split=args.split,
+                k=args.k,
+                ks=args.ks,
+                mode=args.mode,
+                use_judge=args.judge,
+                limit=args.limit,
+                delay_seconds=args.delay,
+                env=args.env,
+                variant=args.variant,
+                retrieval_mode=rmode,
+                candidate_k=args.candidate_k,
+                reranker_model=args.reranker_model,
+                vectorstore=vs,
+                embeddings=shared_embeddings,
+                reranker=None if rmode == "dense" else shared_reranker,
+            )
+            if args.output is not None:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                per_path = args.output.parent / f"{args.output.stem}_{rmode}{args.output.suffix}"
+                per_path.write_text(rep.model_dump_json(indent=2), encoding="utf-8")
+            rows.append({
+                "retrieval_mode": rmode,
+                "mean_latency_ms": rep.summary.mean_retrieval_latency_ms,
+                "p95_latency_ms": rep.summary.p95_retrieval_latency_ms,
+                "metrics_by_k": rep.summary.metrics_by_k,
+                "by_category": {
+                    cat: {"count": cm.count, "metrics_by_k": cm.metrics_by_k}
+                    for cat, cm in rep.summary.by_category.items()
+                },
+            })
+        payload = {"split": args.split, "env": args.env, "variant": args.variant, "modes": rows}
+        if args.output is not None:
+            args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        print(json.dumps(payload, indent=2))
+        return
 
     if args.compare_variants:
         shared_embeddings = HuggingFaceEmbeddings(
@@ -531,6 +636,7 @@ def main() -> None:
                 "precision@10": m10.get("precision"),
                 "ndcg@10": m10.get("ndcg"),
                 "latency_ms": report.summary.mean_retrieval_latency_ms,
+                "p95_latency_ms": report.summary.p95_retrieval_latency_ms,
             })
 
         ranked = sorted(

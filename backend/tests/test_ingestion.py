@@ -93,6 +93,16 @@ class TestChunkerVariantsAndMetadata(unittest.TestCase):
                 )
                 self.assertEqual(vs3._collection.metadata["chunker_variant"], "recursive_only")
                 self.assertEqual(vs3._collection.metadata["chunk_size"], 500)
+
+                # force_rebuild=True rebuilds even when metadata already matches (container startup behavior)
+                vs4 = ing_different.load_or_create_vector_database(
+                    "unused",
+                    str(db_dir),
+                    "test_col",
+                    force_rebuild=True,
+                )
+                self.assertEqual(vs4._collection.metadata["chunker_variant"], "recursive_only")
+                self.assertGreater(vs4._collection.count(), 0)
             finally:
                 chromadb.api.client.SharedSystemClient.clear_system_cache()
 

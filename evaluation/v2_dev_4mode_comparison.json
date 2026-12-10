@@ -1,0 +1,403 @@
+{
+  "split": "dev",
+  "env": "dev",
+  "variant": "combined",
+  "modes": [
+    {
+      "retrieval_mode": "dense",
+      "mean_latency_ms": 80.0,
+      "p95_latency_ms": 105.54,
+      "metrics_by_k": {
+        "5": {
+          "hit_rate": 0.9783,
+          "recall": 0.9094,
+          "precision": 0.2522,
+          "ndcg": 0.8728,
+          "mrr": 0.8938
+        },
+        "10": {
+          "hit_rate": 0.9783,
+          "recall": 0.9457,
+          "precision": 0.1348,
+          "ndcg": 0.8883,
+          "mrr": 0.8938
+        }
+      },
+      "by_category": {
+        "multi_doc_synthesis": {
+          "count": 8,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.7083,
+              "precision": 0.325,
+              "ndcg": 0.6759,
+              "mrr": 0.8229
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.8125,
+              "precision": 0.1875,
+              "ndcg": 0.7189,
+              "mrr": 0.8229
+            }
+          }
+        },
+        "single_doc_reasoning": {
+          "count": 11,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9242,
+              "precision": 0.2909,
+              "ndcg": 0.8599,
+              "mrr": 0.8667
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1636,
+              "ndcg": 0.8937,
+              "mrr": 0.8667
+            }
+          }
+        },
+        "single_fact": {
+          "count": 27,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 0.963,
+              "recall": 0.963,
+              "precision": 0.2148,
+              "ndcg": 0.9364,
+              "mrr": 0.9259
+            },
+            "10": {
+              "hit_rate": 0.963,
+              "recall": 0.963,
+              "precision": 0.1074,
+              "ndcg": 0.9364,
+              "mrr": 0.9259
+            }
+          }
+        },
+        "unanswerable": {
+          "count": 4,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            },
+            "10": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "retrieval_mode": "hybrid",
+      "mean_latency_ms": 86.12,
+      "p95_latency_ms": 109.19,
+      "metrics_by_k": {
+        "5": {
+          "hit_rate": 0.9783,
+          "recall": 0.913,
+          "precision": 0.2565,
+          "ndcg": 0.8206,
+          "mrr": 0.825
+        },
+        "10": {
+          "hit_rate": 0.9783,
+          "recall": 0.9312,
+          "precision": 0.1326,
+          "ndcg": 0.8285,
+          "mrr": 0.825
+        }
+      },
+      "by_category": {
+        "multi_doc_synthesis": {
+          "count": 8,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.75,
+              "precision": 0.35,
+              "ndcg": 0.6722,
+              "mrr": 0.7812
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.8542,
+              "precision": 0.2,
+              "ndcg": 0.7173,
+              "mrr": 0.7812
+            }
+          }
+        },
+        "single_doc_reasoning": {
+          "count": 11,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9545,
+              "precision": 0.3091,
+              "ndcg": 0.8587,
+              "mrr": 0.8364
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9545,
+              "precision": 0.1545,
+              "ndcg": 0.8587,
+              "mrr": 0.8364
+            }
+          }
+        },
+        "single_fact": {
+          "count": 27,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 0.963,
+              "recall": 0.9444,
+              "precision": 0.2074,
+              "ndcg": 0.8491,
+              "mrr": 0.8333
+            },
+            "10": {
+              "hit_rate": 0.963,
+              "recall": 0.9444,
+              "precision": 0.1037,
+              "ndcg": 0.8491,
+              "mrr": 0.8333
+            }
+          }
+        },
+        "unanswerable": {
+          "count": 4,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            },
+            "10": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "retrieval_mode": "dense_rerank",
+      "mean_latency_ms": 3509.53,
+      "p95_latency_ms": 4510.02,
+      "metrics_by_k": {
+        "5": {
+          "hit_rate": 0.9783,
+          "recall": 0.9457,
+          "precision": 0.2696,
+          "ndcg": 0.8888,
+          "mrr": 0.8931
+        },
+        "10": {
+          "hit_rate": 0.9783,
+          "recall": 0.9638,
+          "precision": 0.1391,
+          "ndcg": 0.896,
+          "mrr": 0.8931
+        }
+      },
+      "by_category": {
+        "multi_doc_synthesis": {
+          "count": 8,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.875,
+              "precision": 0.4,
+              "ndcg": 0.805,
+              "mrr": 0.875
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9167,
+              "precision": 0.2125,
+              "ndcg": 0.8245,
+              "mrr": 0.875
+            }
+          }
+        },
+        "single_doc_reasoning": {
+          "count": 11,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9545,
+              "precision": 0.3091,
+              "ndcg": 0.8874,
+              "mrr": 0.8864
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1636,
+              "ndcg": 0.9035,
+              "mrr": 0.8864
+            }
+          }
+        },
+        "single_fact": {
+          "count": 27,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 0.963,
+              "recall": 0.963,
+              "precision": 0.2148,
+              "ndcg": 0.9141,
+              "mrr": 0.9012
+            },
+            "10": {
+              "hit_rate": 0.963,
+              "recall": 0.963,
+              "precision": 0.1074,
+              "ndcg": 0.9141,
+              "mrr": 0.9012
+            }
+          }
+        },
+        "unanswerable": {
+          "count": 4,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            },
+            "10": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "retrieval_mode": "hybrid_rerank",
+      "mean_latency_ms": 3308.93,
+      "p95_latency_ms": 4519.62,
+      "metrics_by_k": {
+        "5": {
+          "hit_rate": 0.9783,
+          "recall": 0.9457,
+          "precision": 0.2696,
+          "ndcg": 0.8905,
+          "mrr": 0.8931
+        },
+        "10": {
+          "hit_rate": 0.9783,
+          "recall": 0.971,
+          "precision": 0.1413,
+          "ndcg": 0.9014,
+          "mrr": 0.8931
+        }
+      },
+      "by_category": {
+        "multi_doc_synthesis": {
+          "count": 8,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.875,
+              "precision": 0.4,
+              "ndcg": 0.805,
+              "mrr": 0.875
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 0.9583,
+              "precision": 0.225,
+              "ndcg": 0.8454,
+              "mrr": 0.875
+            }
+          }
+        },
+        "single_doc_reasoning": {
+          "count": 11,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 1.0,
+              "recall": 0.9545,
+              "precision": 0.3091,
+              "ndcg": 0.8947,
+              "mrr": 0.8864
+            },
+            "10": {
+              "hit_rate": 1.0,
+              "recall": 1.0,
+              "precision": 0.1636,
+              "ndcg": 0.9108,
+              "mrr": 0.8864
+            }
+          }
+        },
+        "single_fact": {
+          "count": 27,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": 0.963,
+              "recall": 0.963,
+              "precision": 0.2148,
+              "ndcg": 0.9141,
+              "mrr": 0.9012
+            },
+            "10": {
+              "hit_rate": 0.963,
+              "recall": 0.963,
+              "precision": 0.1074,
+              "ndcg": 0.9141,
+              "mrr": 0.9012
+            }
+          }
+        },
+        "unanswerable": {
+          "count": 4,
+          "metrics_by_k": {
+            "5": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            },
+            "10": {
+              "hit_rate": null,
+              "recall": null,
+              "precision": null,
+              "ndcg": null,
+              "mrr": null
+            }
+          }
+        }
+      }
+    }
+  ]
+}

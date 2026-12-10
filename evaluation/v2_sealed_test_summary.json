@@ -1,0 +1,336 @@
+{
+  "v1_baseline": {
+    "total_questions": 20,
+    "answerable_questions": 12,
+    "unanswerable_questions": 8,
+    "k": 5,
+    "ks": [
+      5,
+      10
+    ],
+    "mode": "full",
+    "judge_enabled": true,
+    "page_hit_rate": 1.0,
+    "mean_page_recall": 0.875,
+    "mean_precision": 0.2167,
+    "mean_ndcg": 0.8725,
+    "mrr": 0.9583,
+    "metrics_by_k": {
+      "5": {
+        "hit_rate": 1.0,
+        "recall": 0.875,
+        "precision": 0.2167,
+        "ndcg": 0.8725,
+        "mrr": 0.9583
+      },
+      "10": {
+        "hit_rate": 1.0,
+        "recall": 0.9583,
+        "precision": 0.125,
+        "ndcg": 0.9089,
+        "mrr": 0.9583
+      }
+    },
+    "mean_retrieval_latency_ms": 89.46,
+    "p95_retrieval_latency_ms": 121.55,
+    "mean_generation_latency_ms": 15814.542,
+    "p95_generation_latency_ms": 19905.98,
+    "total_prompt_tokens": 43299,
+    "total_completion_tokens": 3410,
+    "total_tokens": 46709,
+    "mean_semantic_similarity": 0.8012,
+    "mean_correctness": 4.7,
+    "mean_groundedness": 4.65,
+    "mean_relevance": 4.95,
+    "refusal_accuracy": 0.875,
+    "by_category": {
+      "multi_doc_synthesis": {
+        "count": 3,
+        "answerable_count": 3,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 0.6667,
+        "mean_precision": 0.2667,
+        "mean_ndcg": 0.7421,
+        "mrr": 1.0,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.6667,
+            "precision": 0.2667,
+            "ndcg": 0.7421,
+            "mrr": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 0.8333,
+            "precision": 0.1667,
+            "ndcg": 0.8149,
+            "mrr": 1.0
+          }
+        },
+        "mean_semantic_similarity": 0.7955,
+        "mean_correctness": 3.3333,
+        "mean_groundedness": 3.6667,
+        "mean_relevance": 4.6667,
+        "refusal_accuracy": null
+      },
+      "single_doc_reasoning": {
+        "count": 2,
+        "answerable_count": 2,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.2,
+        "mean_ndcg": 1.0,
+        "mrr": 1.0,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.2,
+            "ndcg": 1.0,
+            "mrr": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1,
+            "ndcg": 1.0,
+            "mrr": 1.0
+          }
+        },
+        "mean_semantic_similarity": 0.746,
+        "mean_correctness": 4.5,
+        "mean_groundedness": 5.0,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": null
+      },
+      "single_fact": {
+        "count": 7,
+        "answerable_count": 7,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 0.9286,
+        "mean_precision": 0.2,
+        "mean_ndcg": 0.892,
+        "mrr": 0.9286,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.9286,
+            "precision": 0.2,
+            "ndcg": 0.892,
+            "mrr": 0.9286
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1143,
+            "ndcg": 0.9232,
+            "mrr": 0.9286
+          }
+        },
+        "mean_semantic_similarity": 0.8194,
+        "mean_correctness": 5.0,
+        "mean_groundedness": 5.0,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": null
+      },
+      "unanswerable": {
+        "count": 8,
+        "answerable_count": 0,
+        "page_hit_rate": null,
+        "mean_page_recall": null,
+        "mean_precision": null,
+        "mean_ndcg": null,
+        "mrr": null,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": null,
+            "recall": null,
+            "precision": null,
+            "ndcg": null,
+            "mrr": null
+          },
+          "10": {
+            "hit_rate": null,
+            "recall": null,
+            "precision": null,
+            "ndcg": null,
+            "mrr": null
+          }
+        },
+        "mean_semantic_similarity": null,
+        "mean_correctness": 5.0,
+        "mean_groundedness": 4.625,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": 0.875
+      }
+    }
+  },
+  "best_winner": {
+    "total_questions": 20,
+    "answerable_questions": 12,
+    "unanswerable_questions": 8,
+    "k": 5,
+    "ks": [
+      5,
+      10
+    ],
+    "mode": "full",
+    "judge_enabled": true,
+    "page_hit_rate": 1.0,
+    "mean_page_recall": 0.9583,
+    "mean_precision": 0.25,
+    "mean_ndcg": 0.9236,
+    "mrr": 0.9583,
+    "metrics_by_k": {
+      "5": {
+        "hit_rate": 1.0,
+        "recall": 0.9583,
+        "precision": 0.25,
+        "ndcg": 0.9236,
+        "mrr": 0.9583
+      },
+      "10": {
+        "hit_rate": 1.0,
+        "recall": 1.0,
+        "precision": 0.1333,
+        "ndcg": 0.9418,
+        "mrr": 0.9583
+      }
+    },
+    "mean_retrieval_latency_ms": 3253.72,
+    "p95_retrieval_latency_ms": 3923.73,
+    "mean_generation_latency_ms": 13190.64,
+    "p95_generation_latency_ms": 17309.4,
+    "total_prompt_tokens": 42335,
+    "total_completion_tokens": 3529,
+    "total_tokens": 45864,
+    "mean_semantic_similarity": 0.8016,
+    "mean_correctness": 4.85,
+    "mean_groundedness": 4.85,
+    "mean_relevance": 4.95,
+    "refusal_accuracy": 0.875,
+    "by_category": {
+      "multi_doc_synthesis": {
+        "count": 3,
+        "answerable_count": 3,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 0.8333,
+        "mean_precision": 0.3333,
+        "mean_ndcg": 0.8443,
+        "mrr": 1.0,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 0.8333,
+            "precision": 0.3333,
+            "ndcg": 0.8443,
+            "mrr": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.2,
+            "ndcg": 0.9171,
+            "mrr": 1.0
+          }
+        },
+        "mean_semantic_similarity": 0.8337,
+        "mean_correctness": 4.0,
+        "mean_groundedness": 4.3333,
+        "mean_relevance": 4.6667,
+        "refusal_accuracy": null
+      },
+      "single_doc_reasoning": {
+        "count": 2,
+        "answerable_count": 2,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.2,
+        "mean_ndcg": 0.8155,
+        "mrr": 0.75,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.2,
+            "ndcg": 0.8155,
+            "mrr": 0.75
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1,
+            "ndcg": 0.8155,
+            "mrr": 0.75
+          }
+        },
+        "mean_semantic_similarity": 0.7408,
+        "mean_correctness": 5.0,
+        "mean_groundedness": 5.0,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": null
+      },
+      "single_fact": {
+        "count": 7,
+        "answerable_count": 7,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.2286,
+        "mean_ndcg": 0.9885,
+        "mrr": 1.0,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.2286,
+            "ndcg": 0.9885,
+            "mrr": 1.0
+          },
+          "10": {
+            "hit_rate": 1.0,
+            "recall": 1.0,
+            "precision": 0.1143,
+            "ndcg": 0.9885,
+            "mrr": 1.0
+          }
+        },
+        "mean_semantic_similarity": 0.8052,
+        "mean_correctness": 5.0,
+        "mean_groundedness": 5.0,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": null
+      },
+      "unanswerable": {
+        "count": 8,
+        "answerable_count": 0,
+        "page_hit_rate": null,
+        "mean_page_recall": null,
+        "mean_precision": null,
+        "mean_ndcg": null,
+        "mrr": null,
+        "metrics_by_k": {
+          "5": {
+            "hit_rate": null,
+            "recall": null,
+            "precision": null,
+            "ndcg": null,
+            "mrr": null
+          },
+          "10": {
+            "hit_rate": null,
+            "recall": null,
+            "precision": null,
+            "ndcg": null,
+            "mrr": null
+          }
+        },
+        "mean_semantic_similarity": null,
+        "mean_correctness": 5.0,
+        "mean_groundedness": 4.875,
+        "mean_relevance": 5.0,
+        "refusal_accuracy": 0.875
+      }
+    }
+  }
+}

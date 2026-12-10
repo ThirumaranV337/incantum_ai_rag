@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 AppEnv = Literal["dev", "prod"]
 ChunkerVariant = Literal["recursive_only", "header_only", "combined"]
-RetrievalMode = Literal["bi_encoder", "hybrid_rerank"]
+RetrievalMode = Literal["dense", "bi_encoder", "hybrid", "dense_rerank", "hybrid_rerank"]
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-mpnet-base-v2"
@@ -31,6 +31,7 @@ class AppSettings(BaseModel):
     collection_name: str
     database_url: str
     rebuild_on_mismatch: bool = False
+    rebuild_on_startup: bool = False
 
 
 def get_settings(
@@ -57,10 +58,13 @@ def get_settings(
     chunk_size = int(os.getenv("CHUNK_SIZE", "1000"))
     chunk_overlap = int(os.getenv("CHUNK_OVERLAP", "150"))
     raw_retrieval_mode = os.getenv("RETRIEVAL_MODE", "hybrid_rerank").strip().lower()
-    retrieval_mode: RetrievalMode = "bi_encoder" if raw_retrieval_mode == "bi_encoder" else "hybrid_rerank"
+    if raw_retrieval_mode not in ("dense", "bi_encoder", "hybrid", "dense_rerank", "hybrid_rerank"):
+        raise ValueError(f"Unsupported RETRIEVAL_MODE: {raw_retrieval_mode}")
+    retrieval_mode: RetrievalMode = raw_retrieval_mode  # type: ignore[assignment]
     candidate_k = int(os.getenv("CANDIDATE_K", "30"))
     retriever_k = int(os.getenv("RETRIEVER_K", "5"))
     reranker_model = os.getenv("RERANKER_MODEL", DEFAULT_RERANKER_MODEL).strip() or DEFAULT_RERANKER_MODEL
+    rebuild_on_startup = os.getenv("REBUILD_ON_STARTUP", "false").strip().lower() in ("1", "true", "yes")
 
     raw_db_path = (os.getenv("VECTOR_DB_PATH", "") if vector_db_path is None else str(vector_db_path)).strip()
     if raw_db_path:
@@ -106,4 +110,5 @@ def get_settings(
         collection_name=resolved_collection,
         database_url=database_url,
         rebuild_on_mismatch=False,
+        rebuild_on_startup=rebuild_on_startup,
     )

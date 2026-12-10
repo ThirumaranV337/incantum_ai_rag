@@ -1,6 +1,22 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+
+class EvalDatasetRecord(BaseModel):
+    """Fixed schema for each line in evaluation/rag_eval_v2.jsonl."""
+
+    version: str = Field(default="2.0", description="Dataset schema/release version tag")
+    id: str = Field(description="Unique question identifier")
+    split: Literal["dev", "sealed_test"] = Field(description="Dataset split")
+    question: str = Field(min_length=1, description="Humanized evaluation query")
+    ground_truth_answer: str = Field(min_length=1, description="Reference answer grounded in source corpus")
+    category: Literal["single_fact", "single_doc_reasoning", "multi_doc_synthesis", "unanswerable"]
+    difficulty: Literal["easy", "medium", "hard"]
+    source_doc_ids: list[str] = Field(default_factory=list)
+    source_pages: list[int] = Field(default_factory=list)
+    source_file: str = Field(default="Incantum_AI_Synthetic_RAG_Dataset.pdf")
+    answerable: bool = Field(description="Whether the corpus supports answering the question")
 
 
 class JudgeVerdict(BaseModel):
@@ -30,7 +46,7 @@ class RetrievalMetricsAtK(BaseModel):
 
 
 class EvalItemResult(BaseModel):
-    """Per-question evaluation outcome covering retrieval, generation, and judging."""
+    """Per-question evaluation outcome covering retrieval, generation, tokens, and judging."""
 
     id: str
     split: str
@@ -50,6 +66,9 @@ class EvalItemResult(BaseModel):
     retrieval_latency_ms: float = 0.0
     generated_answer: str | None = None
     generation_latency_ms: float | None = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
     semantic_similarity: float | None = None
     refused_detected: bool | None = None
     judge: JudgeVerdict | None = None
@@ -66,6 +85,7 @@ class CategoryMetrics(BaseModel):
     mean_precision: float | None = None
     mean_ndcg: float | None = None
     mrr: float | None = None
+    metrics_by_k: dict[str, dict[str, float | None]] = Field(default_factory=dict)
     mean_semantic_similarity: float | None = None
     mean_correctness: float | None = None
     mean_groundedness: float | None = None
@@ -90,7 +110,12 @@ class EvalSummary(BaseModel):
     mrr: float | None = None
     metrics_by_k: dict[str, dict[str, float | None]] = Field(default_factory=dict)
     mean_retrieval_latency_ms: float = 0.0
+    p95_retrieval_latency_ms: float = 0.0
     mean_generation_latency_ms: float | None = None
+    p95_generation_latency_ms: float | None = None
+    total_prompt_tokens: int = 0
+    total_completion_tokens: int = 0
+    total_tokens: int = 0
     mean_semantic_similarity: float | None = None
     mean_correctness: float | None = None
     mean_groundedness: float | None = None
@@ -104,7 +129,7 @@ class EvalReport(BaseModel):
 
     env: str = "dev"
     variant: str | None = None
-    retrieval_mode: str = "bi_encoder"
+    retrieval_mode: str = "dense"
     candidate_k: int | None = None
     reranker_model: str | None = None
     split: str

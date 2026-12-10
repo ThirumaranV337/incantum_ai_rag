@@ -17,6 +17,7 @@ services:
       CANDIDATE_K: "30"
       RETRIEVER_K: "5"
       RERANKER_MODEL: cross-encoder/ms-marco-MiniLM-L-12-v2
+      REBUILD_ON_STARTUP: "true"
       DATABASE_URL: sqlite:////app/data/idempotency.db
     volumes:
       - backend_data:/app/data

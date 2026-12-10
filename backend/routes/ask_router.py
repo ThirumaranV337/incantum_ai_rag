@@ -227,10 +227,16 @@ async def ask_question(
 
         settings = getattr(request.app.state, "settings", None)
         retriever_k = getattr(settings, "retriever_k", 4)
-        candidate_k = getattr(settings, "candidate_k", 40)
+        candidate_k = getattr(settings, "candidate_k", 30)
+        retrieval_mode = getattr(settings, "retrieval_mode", "hybrid_rerank")
         reranker = getattr(request.app.state, "reranker", None)
         if reranker is not None:
-            documents = await run_in_threadpool(reranker.retrieve_and_rerank, question, candidate_k, retriever_k)
+            if retrieval_mode == "dense_rerank":
+                documents = await run_in_threadpool(reranker.retrieve_dense_and_rerank, question, candidate_k, retriever_k)
+            elif retrieval_mode == "hybrid":
+                documents = await run_in_threadpool(reranker.retrieve_hybrid, question, retriever_k)
+            else:
+                documents = await run_in_threadpool(reranker.retrieve_and_rerank, question, candidate_k, retriever_k)
         else:
             retriever = vectorstore.as_retriever(search_kwargs={"k": retriever_k})
             documents = await run_in_threadpool(retriever.invoke, question)

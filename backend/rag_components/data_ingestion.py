@@ -297,11 +297,12 @@ class DocumentIngestion:
         vector_name: str,
         collection_name: str = "incantum_company",
         rebuild_on_mismatch: bool = False,
+        force_rebuild: bool = False,
     ):
         vector_path = Path(vector_name)
         expected_meta = self.expected_collection_metadata()
 
-        # Reuse the existing database only if chunking/embedding metadata matches
+        # Reuse the existing database only if chunking/embedding metadata matches and not forced to rebuild
         if vector_path.exists() and any(vector_path.iterdir()):
             vectorstore = Chroma(
                 collection_name=collection_name,
@@ -310,6 +311,16 @@ class DocumentIngestion:
             )
 
             count = vectorstore._collection.count()
+            if force_rebuild:
+                if count > 0:
+                    print(f"Force rebuilding collection '{collection_name}'...")
+                    vectorstore.delete_collection()
+                return self.pdf_to_vector_database(
+                    path_name=path_name,
+                    vector_name=vector_name,
+                    collection_name=collection_name,
+                )
+
             stored_meta = dict(vectorstore._collection.metadata or {})
             mismatches = {
                 key: (expected_val, stored_meta.get(key))
