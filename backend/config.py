@@ -7,9 +7,11 @@ from pydantic import BaseModel
 
 AppEnv = Literal["dev", "prod"]
 ChunkerVariant = Literal["recursive_only", "header_only", "combined"]
+RetrievalMode = Literal["bi_encoder", "hybrid_rerank"]
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-mpnet-base-v2"
+DEFAULT_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-12-v2"
 
 
 class AppSettings(BaseModel):
@@ -19,8 +21,11 @@ class AppSettings(BaseModel):
     chunker_variant: ChunkerVariant = "combined"
     chunk_size: int = 1000
     chunk_overlap: int = 150
+    retrieval_mode: RetrievalMode = "hybrid_rerank"
+    candidate_k: int = 30
     retriever_k: int = 5
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    reranker_model: str = DEFAULT_RERANKER_MODEL
     pdf_dir: Path = BASE_DIR / "knowledge"
     vector_db_path: Path
     collection_name: str
@@ -51,8 +56,11 @@ def get_settings(
 
     chunk_size = int(os.getenv("CHUNK_SIZE", "1000"))
     chunk_overlap = int(os.getenv("CHUNK_OVERLAP", "150"))
-    default_k = "5" if resolved_env == "prod" else "5"
-    retriever_k = int(os.getenv("RETRIEVER_K", default_k))
+    raw_retrieval_mode = os.getenv("RETRIEVAL_MODE", "hybrid_rerank").strip().lower()
+    retrieval_mode: RetrievalMode = "bi_encoder" if raw_retrieval_mode == "bi_encoder" else "hybrid_rerank"
+    candidate_k = int(os.getenv("CANDIDATE_K", "30"))
+    retriever_k = int(os.getenv("RETRIEVER_K", "5"))
+    reranker_model = os.getenv("RERANKER_MODEL", DEFAULT_RERANKER_MODEL).strip() or DEFAULT_RERANKER_MODEL
 
     raw_db_path = (os.getenv("VECTOR_DB_PATH", "") if vector_db_path is None else str(vector_db_path)).strip()
     if raw_db_path:
@@ -88,8 +96,11 @@ def get_settings(
         chunker_variant=resolved_variant,
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
+        retrieval_mode=retrieval_mode,
+        candidate_k=candidate_k,
         retriever_k=retriever_k,
         embedding_model=DEFAULT_EMBEDDING_MODEL,
+        reranker_model=reranker_model,
         pdf_dir=BASE_DIR / "knowledge",
         vector_db_path=resolved_db_path,
         collection_name=resolved_collection,

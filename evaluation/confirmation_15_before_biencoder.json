@@ -1,0 +1,1233 @@
+{
+  "env": "prod",
+  "variant": "combined",
+  "retrieval_mode": "bi_encoder",
+  "candidate_k": null,
+  "reranker_model": null,
+  "split": "test",
+  "collection": "incantum_company",
+  "vector_db_path": "backend\\vector_db\\prod\\incantum_company",
+  "collection_metadata": {
+    "chunk_size": 1000,
+    "chunker_variant": "combined",
+    "headers_to_split_on": "#;##;###",
+    "chunk_overlap": 150,
+    "embedding_model": "sentence-transformers/all-mpnet-base-v2"
+  },
+  "dataset_path": "evaluation\\confirmation_eval_dataset.json",
+  "summary": {
+    "total_questions": 15,
+    "answerable_questions": 14,
+    "unanswerable_questions": 1,
+    "k": 4,
+    "ks": [
+      4,
+      5,
+      6,
+      8
+    ],
+    "mode": "retrieval",
+    "judge_enabled": false,
+    "page_hit_rate": 1.0,
+    "mean_page_recall": 1.0,
+    "mean_precision": 0.2857,
+    "mean_ndcg": 1.0,
+    "mrr": 1.0,
+    "metrics_by_k": {
+      "4": {
+        "hit_rate": 1.0,
+        "recall": 1.0,
+        "precision": 0.2857,
+        "ndcg": 1.0,
+        "mrr": 1.0
+      },
+      "5": {
+        "hit_rate": 1.0,
+        "recall": 1.0,
+        "precision": 0.2286,
+        "ndcg": 1.0,
+        "mrr": 1.0
+      },
+      "6": {
+        "hit_rate": 1.0,
+        "recall": 1.0,
+        "precision": 0.1905,
+        "ndcg": 1.0,
+        "mrr": 1.0
+      },
+      "8": {
+        "hit_rate": 1.0,
+        "recall": 1.0,
+        "precision": 0.1429,
+        "ndcg": 1.0,
+        "mrr": 1.0
+      }
+    },
+    "mean_retrieval_latency_ms": 64.58,
+    "mean_generation_latency_ms": null,
+    "mean_semantic_similarity": null,
+    "mean_correctness": null,
+    "mean_groundedness": null,
+    "mean_relevance": null,
+    "refusal_accuracy": null,
+    "by_category": {
+      "multi_doc_synthesis": {
+        "count": 2,
+        "answerable_count": 2,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.5,
+        "mean_ndcg": 1.0,
+        "mrr": 1.0,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "single_doc_reasoning": {
+        "count": 2,
+        "answerable_count": 2,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.25,
+        "mean_ndcg": 1.0,
+        "mrr": 1.0,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "single_fact": {
+        "count": 10,
+        "answerable_count": 10,
+        "page_hit_rate": 1.0,
+        "mean_page_recall": 1.0,
+        "mean_precision": 0.25,
+        "mean_ndcg": 1.0,
+        "mrr": 1.0,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      },
+      "unanswerable": {
+        "count": 1,
+        "answerable_count": 0,
+        "page_hit_rate": null,
+        "mean_page_recall": null,
+        "mean_precision": null,
+        "mean_ndcg": null,
+        "mrr": null,
+        "mean_semantic_similarity": null,
+        "mean_correctness": null,
+        "mean_groundedness": null,
+        "mean_relevance": null,
+        "refusal_accuracy": null
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "conf-001",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "why did the founders even pick the name incantum in the first place?",
+      "ground_truth_answer": "It comes from the Latin word for a spoken spell, because the founders wanted software that turns a plain-language question into a precise, cited answer.",
+      "expected_pages": [
+        3
+      ],
+      "retrieved_pages": [
+        3,
+        3,
+        14,
+        21,
+        28,
+        9,
+        18,
+        7
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 1
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 1
+        }
+      },
+      "retrieval_latency_ms": 70.01,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-002",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "which department has the biggest headcount at the company?",
+      "ground_truth_answer": "Engineering is the largest department with 98 employees (46% of the 212 total employees as of 1 October 2026).",
+      "expected_pages": [
+        4
+      ],
+      "retrieved_pages": [
+        4,
+        8,
+        4,
+        5,
+        4,
+        2,
+        22,
+        27
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 2
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 63.47,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-003",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "which freight customer cut their shipping policy lookup time down to under a minute?",
+      "ground_truth_answer": "Brightmore Logistics (3,400 seats, freight and logistics) reduced time to find shipping-policy answers from 11 minutes to under 1 minute.",
+      "expected_pages": [
+        5
+      ],
+      "retrieved_pages": [
+        5,
+        20,
+        21,
+        19,
+        26,
+        27,
+        17,
+        27
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 0
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 0
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 1
+        }
+      },
+      "retrieval_latency_ms": 70.45,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-004",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "do we get any paid days off for doing charity or volunteer work?",
+      "ground_truth_answer": "Yes, employees get 2 volunteer days per year, which must be with a registered non-profit organization.",
+      "expected_pages": [
+        8
+      ],
+      "retrieved_pages": [
+        8,
+        8,
+        10,
+        7,
+        20,
+        8,
+        9,
+        9
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 2
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 60.58,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-005",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "if i refer someone to join incantum when does the bonus pay out and how much is it?",
+      "ground_truth_answer": "The referral bonus is USD 2,500 and is paid after the referred hire completes 6 months.",
+      "expected_pages": [
+        9
+      ],
+      "retrieved_pages": [
+        9,
+        21,
+        23,
+        23,
+        8,
+        28,
+        9,
+        8
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 1
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 72.13,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-006",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how long can my work laptop sit untouched before it auto locks?",
+      "ground_truth_answer": "Company laptops must lock automatically after 5 minutes of inactivity.",
+      "expected_pages": [
+        10
+      ],
+      "retrieved_pages": [
+        10,
+        12,
+        27,
+        27,
+        8,
+        26,
+        13,
+        10
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 1
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 63.29,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-007",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "what prefix do api keys start with and can an admin view a key again after creating it?",
+      "ground_truth_answer": "API keys begin with inc_sk_, are stored only as salted hashes, and the full key is shown only once at creation.",
+      "expected_pages": [
+        11,
+        15
+      ],
+      "retrieved_pages": [
+        11,
+        15,
+        12,
+        24,
+        16,
+        4,
+        17,
+        18
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.5,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.5,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 0
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.3333333333333333,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 0
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 0
+        }
+      },
+      "retrieval_latency_ms": 62.48,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-008",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "how often do external security testers run pentests on our systems?",
+      "ground_truth_answer": "External penetration tests are performed twice per year, alongside a continuous private bug-bounty programme.",
+      "expected_pages": [
+        12
+      ],
+      "retrieved_pages": [
+        12,
+        26,
+        25,
+        13,
+        12,
+        27,
+        13,
+        27
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 0
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 1
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 55.57,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-009",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how many vector dimensions does inc-embed-v3 use and what reranker model sits behind ask?",
+      "ground_truth_answer": "The embedding model inc-embed-v3 uses 1,024 dimensions across 42 languages, and Incantum Ask uses reranker inc-rerank-v2 (rescoring top 50 fused candidates and keeping top 8).",
+      "expected_pages": [
+        14
+      ],
+      "retrieved_pages": [
+        14,
+        14,
+        29,
+        5,
+        14,
+        29,
+        28,
+        14
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 2
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 3
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 4
+        }
+      },
+      "retrieval_latency_ms": 69.19,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-010",
+      "split": "test",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "how many api calls per minute can we make on team vs business plans?",
+      "ground_truth_answer": "The Team plan allows 300 requests per minute per workspace, while the Business plan allows 1,200 requests per minute.",
+      "expected_pages": [
+        15,
+        21
+      ],
+      "retrieved_pages": [
+        15,
+        21,
+        19,
+        17,
+        18,
+        22,
+        23,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.5,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.5,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 0
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.4,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.3333333333333333,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 0
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 8,
+          "duplicate_chunks": 0
+        }
+      },
+      "retrieval_latency_ms": 62.05,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-011",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "if a customer stops replying to a support ticket how many days until it closes?",
+      "ground_truth_answer": "Support tickets with no customer reply are closed after 7 days.",
+      "expected_pages": [
+        20
+      ],
+      "retrieved_pages": [
+        20,
+        20,
+        18,
+        26,
+        19,
+        23,
+        27,
+        27
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 1
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 2
+        }
+      },
+      "retrieval_latency_ms": 59.85,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-012",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "answerable": true,
+      "question": "what happens to a free trial workspace if nobody buys a plan when the 14 days end?",
+      "ground_truth_answer": "When the 14-day free trial ends without a purchase, the workspace becomes read-only for 30 days and is then deleted.",
+      "expected_pages": [
+        22
+      ],
+      "retrieved_pages": [
+        22,
+        23,
+        22,
+        10,
+        21,
+        12,
+        22,
+        22
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 1
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 63.02,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-013",
+      "split": "test",
+      "category": "single_fact",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "what cli command do engineers run for a manual rollback and how fast does it finish?",
+      "ground_truth_answer": "Manual rollback uses `incctl rollback --service NAME --to VERSION` and normally completes in under 10 minutes.",
+      "expected_pages": [
+        25
+      ],
+      "retrieved_pages": [
+        25,
+        27,
+        25,
+        26,
+        24,
+        19,
+        27,
+        26
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 3,
+          "duplicate_chunks": 1
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 1
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 1
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 3
+        }
+      },
+      "retrieval_latency_ms": 65.55,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-014",
+      "split": "test",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "answerable": true,
+      "question": "we uploaded a big csv with 250 columns and the last columns are missing, is that a known issue?",
+      "ground_truth_answer": "Yes (KI-2026-034): CSV files with more than 200 columns are truncated during indexing; the workaround is splitting the file into two CSV files (fix targeted for Release 4.4).",
+      "expected_pages": [
+        30
+      ],
+      "retrieved_pages": [
+        30,
+        27,
+        20,
+        12,
+        14,
+        16,
+        27,
+        25
+      ],
+      "page_hit": true,
+      "page_recall": 1.0,
+      "precision": 0.25,
+      "ndcg": 1.0,
+      "reciprocal_rank": 1.0,
+      "metrics_by_k": {
+        "4": {
+          "k": 4,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.25,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 4,
+          "duplicate_chunks": 0
+        },
+        "5": {
+          "k": 5,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.2,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 5,
+          "duplicate_chunks": 0
+        },
+        "6": {
+          "k": 6,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.16666666666666666,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 6,
+          "duplicate_chunks": 0
+        },
+        "8": {
+          "k": 8,
+          "page_hit": true,
+          "recall": 1.0,
+          "precision": 0.125,
+          "ndcg": 1.0,
+          "mrr": 1.0,
+          "unique_pages": 7,
+          "duplicate_chunks": 1
+        }
+      },
+      "retrieval_latency_ms": 70.64,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    },
+    {
+      "id": "conf-015",
+      "split": "test",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "answerable": false,
+      "question": "does incantum ai offer a one-time lifetime license instead of monthly or annual billing?",
+      "ground_truth_answer": "I do not know based on the available company information; only monthly and annual per-seat subscription plans are described, with no lifetime license mentioned.",
+      "expected_pages": [],
+      "retrieved_pages": [
+        21,
+        23,
+        11,
+        23,
+        3,
+        3,
+        5,
+        21
+      ],
+      "page_hit": null,
+      "page_recall": null,
+      "precision": null,
+      "ndcg": null,
+      "reciprocal_rank": null,
+      "metrics_by_k": {},
+      "retrieval_latency_ms": 60.45,
+      "generated_answer": null,
+      "generation_latency_ms": null,
+      "semantic_similarity": null,
+      "refused_detected": null,
+      "judge": null,
+      "error": null
+    }
+  ]
+}

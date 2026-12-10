@@ -104,6 +104,9 @@ class EvalReport(BaseModel):
 
     env: str = "dev"
     variant: str | None = None
+    retrieval_mode: str = "bi_encoder"
+    candidate_k: int | None = None
+    reranker_model: str | None = None
     split: str
     collection: str
     vector_db_path: str = ""

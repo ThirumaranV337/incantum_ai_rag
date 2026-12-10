@@ -1,0 +1,192 @@
+{
+  "metadata": {
+    "project": "incantum_ai_rag",
+    "purpose": "Fresh unseen confirmation set (15 humanized questions) to verify Hybrid + Cross-Encoder winner vs Bi-encoder baseline",
+    "source_document": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+    "total_questions": 15,
+    "answerable_count": 14,
+    "unanswerable_count": 1
+  },
+  "test": [
+    {
+      "id": "conf-001",
+      "split": "test",
+      "question": "why did the founders even pick the name incantum in the first place?",
+      "ground_truth_answer": "It comes from the Latin word for a spoken spell, because the founders wanted software that turns a plain-language question into a precise, cited answer.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-001"],
+      "source_pages": [3],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-002",
+      "split": "test",
+      "question": "which department has the biggest headcount at the company?",
+      "ground_truth_answer": "Engineering is the largest department with 98 employees (46% of the 212 total employees as of 1 October 2026).",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-001"],
+      "source_pages": [4],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-003",
+      "split": "test",
+      "question": "which freight customer cut their shipping policy lookup time down to under a minute?",
+      "ground_truth_answer": "Brightmore Logistics (3,400 seats, freight and logistics) reduced time to find shipping-policy answers from 11 minutes to under 1 minute.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-001"],
+      "source_pages": [5],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-004",
+      "split": "test",
+      "question": "do we get any paid days off for doing charity or volunteer work?",
+      "ground_truth_answer": "Yes, employees get 2 volunteer days per year, which must be with a registered non-profit organization.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-002"],
+      "source_pages": [8],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-005",
+      "split": "test",
+      "question": "if i refer someone to join incantum when does the bonus pay out and how much is it?",
+      "ground_truth_answer": "The referral bonus is USD 2,500 and is paid after the referred hire completes 6 months.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-002"],
+      "source_pages": [9],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-006",
+      "split": "test",
+      "question": "how long can my work laptop sit untouched before it auto locks?",
+      "ground_truth_answer": "Company laptops must lock automatically after 5 minutes of inactivity.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-002"],
+      "source_pages": [10],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-007",
+      "split": "test",
+      "question": "what prefix do api keys start with and can an admin view a key again after creating it?",
+      "ground_truth_answer": "API keys begin with inc_sk_, are stored only as salted hashes, and the full key is shown only once at creation.",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "source_doc_ids": ["INC-DOC-003", "INC-DOC-004"],
+      "source_pages": [11, 15],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-008",
+      "split": "test",
+      "question": "how often do external security testers run pentests on our systems?",
+      "ground_truth_answer": "External penetration tests are performed twice per year, alongside a continuous private bug-bounty programme.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-003"],
+      "source_pages": [12],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-009",
+      "split": "test",
+      "question": "how many vector dimensions does inc-embed-v3 use and what reranker model sits behind ask?",
+      "ground_truth_answer": "The embedding model inc-embed-v3 uses 1,024 dimensions across 42 languages, and Incantum Ask uses reranker inc-rerank-v2 (rescoring top 50 fused candidates and keeping top 8).",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "source_doc_ids": ["INC-DOC-004"],
+      "source_pages": [14],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-010",
+      "split": "test",
+      "question": "how many api calls per minute can we make on team vs business plans?",
+      "ground_truth_answer": "The Team plan allows 300 requests per minute per workspace, while the Business plan allows 1,200 requests per minute.",
+      "category": "multi_doc_synthesis",
+      "difficulty": "medium",
+      "source_doc_ids": ["INC-DOC-004", "INC-DOC-006"],
+      "source_pages": [15, 21],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-011",
+      "split": "test",
+      "question": "if a customer stops replying to a support ticket how many days until it closes?",
+      "ground_truth_answer": "Support tickets with no customer reply are closed after 7 days.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-005"],
+      "source_pages": [20],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-012",
+      "split": "test",
+      "question": "what happens to a free trial workspace if nobody buys a plan when the 14 days end?",
+      "ground_truth_answer": "When the 14-day free trial ends without a purchase, the workspace becomes read-only for 30 days and is then deleted.",
+      "category": "single_fact",
+      "difficulty": "easy",
+      "source_doc_ids": ["INC-DOC-006"],
+      "source_pages": [22],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-013",
+      "split": "test",
+      "question": "what cli command do engineers run for a manual rollback and how fast does it finish?",
+      "ground_truth_answer": "Manual rollback uses `incctl rollback --service NAME --to VERSION` and normally completes in under 10 minutes.",
+      "category": "single_fact",
+      "difficulty": "medium",
+      "source_doc_ids": ["INC-DOC-007"],
+      "source_pages": [25],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-014",
+      "split": "test",
+      "question": "we uploaded a big csv with 250 columns and the last columns are missing, is that a known issue?",
+      "ground_truth_answer": "Yes (KI-2026-034): CSV files with more than 200 columns are truncated during indexing; the workaround is splitting the file into two CSV files (fix targeted for Release 4.4).",
+      "category": "single_doc_reasoning",
+      "difficulty": "medium",
+      "source_doc_ids": ["INC-DOC-008"],
+      "source_pages": [30],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": true
+    },
+    {
+      "id": "conf-015",
+      "split": "test",
+      "question": "does incantum ai offer a one-time lifetime license instead of monthly or annual billing?",
+      "ground_truth_answer": "I do not know based on the available company information; only monthly and annual per-seat subscription plans are described, with no lifetime license mentioned.",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "source_doc_ids": [],
+      "source_pages": [],
+      "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
+      "answerable": false
+    }
+  ]
+}

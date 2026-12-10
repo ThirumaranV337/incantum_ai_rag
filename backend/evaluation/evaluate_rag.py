@@ -26,6 +26,7 @@ from model.eval_models import (
     RetrievalMetricsAtK,
 )
 from rag_components.data_ingestion import DocumentIngestion
+from rag_components.hybrid_reranker import HybridReranker
 from rag_components.source_utils import extract_sources_from_documents
 from routes.ask_router import DEFAULT_GROQ_BASE_URL, GROQ_MODEL, _build_messages, _format_context
 
@@ -268,8 +269,12 @@ def run_evaluation(
     vector_db_path: Path | None = None,
     collection_name: str | None = None,
     rebuild: bool = False,
+    retrieval_mode: str = "bi_encoder",
+    candidate_k: int = 40,
+    reranker_model: str | None = None,
     vectorstore: Any | None = None,
     embeddings: Any | None = None,
+    reranker: HybridReranker | None = None,
     answer_llm: ChatOpenAI | None = None,
     judge_llm: ChatOpenAI | None = None,
 ) -> EvalReport:
@@ -294,6 +299,7 @@ def run_evaluation(
         vector_db_path=vector_db_path,
         collection_name=collection_name,
     )
+    resolved_reranker_model = reranker_model or settings.reranker_model
 
     if embeddings is None:
         embeddings = HuggingFaceEmbeddings(
@@ -331,7 +337,12 @@ def run_evaluation(
         if use_judge and judge_llm is None:
             judge_llm = _create_eval_llm()
 
-    retriever = vectorstore.as_retriever(search_kwargs={"k": max_k})
+    if retrieval_mode in ("hybrid", "hybrid_rerank") and reranker is None:
+        reranker = HybridReranker(
+            vectorstore=vectorstore,
+            reranker_model=resolved_reranker_model if retrieval_mode == "hybrid_rerank" else None,
+        )
+    retriever = None if reranker is not None else vectorstore.as_retriever(search_kwargs={"k": max_k})
     results: list[EvalItemResult] = []
 
     for idx, item in enumerate(items, start=1):
@@ -339,7 +350,12 @@ def run_evaluation(
         answerable = bool(item.get("answerable", True))
 
         t0 = time.perf_counter()
-        documents = retriever.invoke(item["question"])
+        if retrieval_mode == "hybrid_rerank" and reranker is not None:
+            documents = reranker.retrieve_and_rerank(item["question"], candidate_k=candidate_k, top_k=max_k)
+        elif retrieval_mode == "hybrid" and reranker is not None:
+            documents = reranker.retrieve_hybrid(item["question"], candidate_k=max(candidate_k, max_k))[:max_k]
+        else:
+            documents = retriever.invoke(item["question"])
         retrieval_ms = (time.perf_counter() - t0) * 1000
 
         sources = extract_sources_from_documents(documents)
@@ -434,6 +450,9 @@ def run_evaluation(
     return EvalReport(
         env=settings.env,
         variant=variant or (collection_meta.get("chunker_variant") if collection_meta else None),
+        retrieval_mode=retrieval_mode,
+        candidate_k=candidate_k if retrieval_mode in ("hybrid", "hybrid_rerank") else None,
+        reranker_model=resolved_reranker_model if retrieval_mode == "hybrid_rerank" else None,
         split=split,
         collection=settings.collection_name,
         vector_db_path=rel_db_path,
@@ -454,6 +473,9 @@ def main() -> None:
     parser.add_argument("--variant", choices=list(ALL_VARIANTS), default=None)
     parser.add_argument("--vector-db-path", type=Path, default=None)
     parser.add_argument("--collection-name", type=str, default=None)
+    parser.add_argument("--retrieval-mode", choices=["bi_encoder", "hybrid", "hybrid_rerank"], default="bi_encoder")
+    parser.add_argument("--candidate-k", type=int, default=40)
+    parser.add_argument("--reranker-model", type=str, default=None)
     parser.add_argument("--k", type=int, default=None, help="Primary k cutoff (defaults to first value in --ks)")
     parser.add_argument("--ks", type=int, nargs="+", default=[5, 10], help="Cutoffs to report (e.g. --ks 5 10)")
     parser.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
@@ -485,6 +507,9 @@ def main() -> None:
                 env="dev",
                 variant=variant_name,
                 rebuild=args.rebuild,
+                retrieval_mode=args.retrieval_mode,
+                candidate_k=args.candidate_k,
+                reranker_model=args.reranker_model,
                 embeddings=shared_embeddings,
             )
             if args.output is not None:
@@ -538,6 +563,9 @@ def main() -> None:
         vector_db_path=args.vector_db_path,
         collection_name=args.collection_name,
         rebuild=args.rebuild,
+        retrieval_mode=args.retrieval_mode,
+        candidate_k=args.candidate_k,
+        reranker_model=args.reranker_model,
     )
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)

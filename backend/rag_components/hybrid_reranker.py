@@ -1,0 +1,109 @@
+from collections import Counter
+import math
+import re
+from typing import Any
+
+from langchain_core.documents import Document
+from sentence_transformers import CrossEncoder
+
+
+class HybridReranker:
+    """Two-stage retriever: Hybrid (Dense Bi-Encoder + BM25 via RRF) followed by Cross-Encoder reranking."""
+
+    def __init__(
+        self,
+        vectorstore: Any,
+        reranker_model: str | None = "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        rrf_k: int = 60,
+        cross_encoder: Any | None = None,
+    ) -> None:
+        self.vectorstore = vectorstore
+        self.reranker_model = reranker_model
+        self.rrf_k = rrf_k
+
+        raw = vectorstore._collection.get(include=["documents", "metadatas"])
+        raw_docs = (raw or {}).get("documents") or []
+        raw_metas = (raw or {}).get("metadatas") or []
+
+        self.documents: list[Document] = [
+            Document(page_content=text or "", metadata=dict(meta or {}))
+            for text, meta in zip(raw_docs, raw_metas)
+        ]
+
+        # Build lightweight in-memory Okapi BM25 index (no extra dependencies)
+        self.doc_tf: list[Counter[str]] = []
+        self.doc_len: list[int] = []
+        df: Counter[str] = Counter()
+        for doc in self.documents:
+            tokens = re.findall(r"[a-z0-9]+", doc.page_content.lower())
+            tf = Counter(tokens)
+            self.doc_tf.append(tf)
+            self.doc_len.append(len(tokens))
+            df.update(tf.keys())
+
+        n_docs = len(self.documents)
+        self.avgdl = (sum(self.doc_len) / n_docs) if n_docs else 1.0
+        self.idf: dict[str, float] = {
+            term: math.log(1.0 + (n_docs - freq + 0.5) / (freq + 0.5))
+            for term, freq in df.items()
+        }
+
+        if cross_encoder is not None:
+            self.cross_encoder = cross_encoder
+        elif reranker_model:
+            self.cross_encoder = CrossEncoder(reranker_model)
+        else:
+            self.cross_encoder = None
+
+    def retrieve_hybrid(self, query: str, candidate_k: int = 40) -> list[Document]:
+        """Retrieve candidate_k chunks using Dense + BM25 fused via Reciprocal Rank Fusion."""
+        if not self.documents:
+            return self.vectorstore.similarity_search(query, k=candidate_k)
+
+        fetch_k = min(candidate_k, len(self.documents))
+        dense_docs = self.vectorstore.similarity_search(query, k=fetch_k)
+
+        # Score all corpus docs with Okapi BM25 (k1=1.5, b=0.75)
+        q_tokens = re.findall(r"[a-z0-9]+", query.lower())
+        bm25_scores: list[tuple[float, int]] = []
+        for idx, (tf, dl) in enumerate(zip(self.doc_tf, self.doc_len)):
+            score = 0.0
+            for term in q_tokens:
+                freq = tf.get(term, 0)
+                if freq:
+                    idf = self.idf.get(term, 0.0)
+                    score += idf * (freq * 2.5) / (freq + 1.5 * (0.25 + 0.75 * dl / self.avgdl))
+            if score > 0.0:
+                bm25_scores.append((score, idx))
+        bm25_scores.sort(key=lambda x: x[0], reverse=True)
+        sparse_docs = [self.documents[idx] for _s, idx in bm25_scores[:fetch_k]]
+
+        # Fuse dense and sparse rankings with RRF
+        fused: dict[tuple[Any, Any, str], list[Any]] = {}
+        for rank, doc in enumerate(dense_docs, start=1):
+            key = (doc.metadata.get("page"), doc.metadata.get("start_index"), doc.page_content)
+            entry = fused.setdefault(key, [0.0, doc])
+            entry[0] += 1.0 / (self.rrf_k + rank)
+
+        for rank, doc in enumerate(sparse_docs, start=1):
+            key = (doc.metadata.get("page"), doc.metadata.get("start_index"), doc.page_content)
+            entry = fused.setdefault(key, [0.0, doc])
+            entry[0] += 1.0 / (self.rrf_k + rank)
+
+        ranked = sorted(fused.values(), key=lambda x: x[0], reverse=True)
+        return [doc for _score, doc in ranked[:candidate_k]]
+
+    def rerank(self, query: str, documents: list[Document], top_k: int = 5) -> list[Document]:
+        """Score candidate documents with the Cross-Encoder and keep the top_k best."""
+        if not documents or self.cross_encoder is None:
+            return documents[:top_k]
+
+        pairs = [(query, doc.page_content) for doc in documents]
+        scores = self.cross_encoder.predict(pairs)
+        ranked = sorted(zip(scores, documents), key=lambda item: float(item[0]), reverse=True)
+        return [doc for _score, doc in ranked[:top_k]]
+
+    def retrieve_and_rerank(self, query: str, candidate_k: int = 40, top_k: int = 5) -> list[Document]:
+        """Run hybrid retrieval for candidate_k chunks, then cross-encoder rerank to top_k."""
+        candidates = self.retrieve_hybrid(query, candidate_k=candidate_k)
+        return self.rerank(query, candidates, top_k=top_k)

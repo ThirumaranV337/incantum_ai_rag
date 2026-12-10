@@ -227,8 +227,13 @@ async def ask_question(
 
         settings = getattr(request.app.state, "settings", None)
         retriever_k = getattr(settings, "retriever_k", 4)
-        retriever = vectorstore.as_retriever(search_kwargs={"k": retriever_k})
-        documents = await run_in_threadpool(retriever.invoke, question)
+        candidate_k = getattr(settings, "candidate_k", 40)
+        reranker = getattr(request.app.state, "reranker", None)
+        if reranker is not None:
+            documents = await run_in_threadpool(reranker.retrieve_and_rerank, question, candidate_k, retriever_k)
+        else:
+            retriever = vectorstore.as_retriever(search_kwargs={"k": retriever_k})
+            documents = await run_in_threadpool(retriever.invoke, question)
         logger.info("request_id=%s retrieved_count=%d", request_id, len(documents))
 
         sources = extract_sources_from_documents(documents)

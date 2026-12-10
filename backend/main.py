@@ -14,6 +14,7 @@ from database import init_db, purge_expired
 from logger.logger import logging
 from model.health_models import HealthResponse
 from rag_components.data_ingestion import DocumentIngestion
+from rag_components.hybrid_reranker import HybridReranker
 from routes.ask_router import router as ask_router
 from routes.sources_router import router as sources_router
 
@@ -53,8 +54,13 @@ async def lifespan(app: FastAPI):
         rebuild_on_mismatch=settings.rebuild_on_mismatch,
     )
 
-    # Make vectorstore accessible throughout the application
+    # Make vectorstore and optional hybrid+cross-encoder reranker accessible throughout the app
     app.state.vectorstore = vectorstore
+    app.state.reranker = (
+        HybridReranker(vectorstore=vectorstore, reranker_model=settings.reranker_model)
+        if settings.retrieval_mode == "hybrid_rerank"
+        else None
+    )
 
     print(
         f"Total vectors stored: "

@@ -60,6 +60,8 @@ class TestAskAndHealthAPI(unittest.TestCase):
 
     def setUp(self) -> None:
         self._orig_vectorstore = getattr(main.app.state, "vectorstore", None)
+        self._orig_reranker = getattr(main.app.state, "reranker", None)
+        self._orig_settings = getattr(main.app.state, "settings", None)
         self._orig_overrides = dict(main.app.dependency_overrides)
 
         self.mock_retriever = MagicMock()
@@ -175,6 +177,8 @@ class TestAskAndHealthAPI(unittest.TestCase):
 
         main.app.dependency_overrides[get_session] = _override_get_session
         main.app.state.vectorstore = self.mock_vectorstore
+        main.app.state.reranker = None
+        main.app.state.settings = None
         self.client = TestClient(main.app)
 
     def tearDown(self) -> None:
@@ -183,6 +187,8 @@ class TestAskAndHealthAPI(unittest.TestCase):
         main.app.dependency_overrides.clear()
         main.app.dependency_overrides.update(self._orig_overrides)
         main.app.state.vectorstore = self._orig_vectorstore
+        main.app.state.reranker = self._orig_reranker
+        main.app.state.settings = self._orig_settings
 
     def test_health_ok(self) -> None:
         response = self.client.get("/health")
@@ -617,6 +623,22 @@ class TestAskAndHealthAPI(unittest.TestCase):
         response = self.client.get("/sources/does-not-exist.pdf")
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"], "Source 'does-not-exist.pdf' not found")
+
+    def test_ask_uses_hybrid_reranker_when_configured(self) -> None:
+        mock_reranker = MagicMock()
+        mock_reranker.retrieve_and_rerank.return_value = [
+            SimpleNamespace(page_content="reranked-chunk", metadata={"file_name": "doc.pdf", "page": 0})
+        ]
+        main.app.state.reranker = mock_reranker
+        main.app.state.settings = SimpleNamespace(candidate_k=40, retriever_k=5, collection_name="incantum_company")
+
+        response = self.client.post("/ask/", params={"question": "What is Incantum AI?"})
+        self.assertEqual(response.status_code, 200)
+        mock_reranker.retrieve_and_rerank.assert_called_once_with("What is Incantum AI?", 40, 5)
+        self.mock_retriever.invoke.assert_not_called()
+        events = _parse_sse(response.text)
+        self.assertEqual(events[0][0], "sources")
+        self.assertEqual(events[0][1]["sources"][0]["snippet"], "reranked-chunk")
 
 
 class TestSQLiteIdempotencyStore(unittest.TestCase):
