@@ -1,9 +1,8 @@
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import delete, event
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, col, create_engine
 
 from config import get_settings
 from model.idempotency_models import IdempotencyRecord, utcnow
@@ -60,7 +59,7 @@ def purge_expired() -> None:
     """Delete expired idempotency rows so the table doesn't grow forever."""
     with Session(engine) as session:
         session.execute(
-            delete(IdempotencyRecord).where(IdempotencyRecord.expires_at < utcnow())
+            delete(IdempotencyRecord).where(col(IdempotencyRecord.expires_at) < utcnow())
         )
         session.commit()
 

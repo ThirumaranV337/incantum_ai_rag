@@ -36,11 +36,12 @@ incantum_ai_rag/
 │   ├── Dockerfile
 │   └── package.json
 ├── evaluation/                       # v2.0 JSONL dataset (rag_eval_v2.jsonl, DATASET_CARD.md), EVALUATION_REPORT.md, and run JSONs
-├── docker-compose.yml                # Combined backend (APP_ENV=prod, REBUILD_ON_STARTUP=true) + frontend container orchestration
+├── .github/workflows/ci.yml          # GitHub Actions CI: lint/tsc/tests, 10-question retrieval gate, non-blocking audits
+├── docker-compose.yml                # Combined backend (APP_ENV=prod, named /app/vector_db volume) + frontend orchestration
 ├── specs/                            # API and frontend specifications
 ├── agents/                           # Agent & review guidelines
 ├── docs/                             # Reference PDFs and review PDFs
-└── Review/                           # Verification reports (review1.md - 2026-12-10_review7.md)
+└── Review/                           # Verification reports (review1.md - 2026-12-15_review8.md)
 ```
 
 ---
@@ -70,7 +71,8 @@ Environment presets (`backend/.env.dev` and `backend/.env.prod`) configure `APP_
 - `CANDIDATE_K` — candidate pool size (`30` default)
 - `RETRIEVER_K` — final reranked chunks passed to the LLM (`5` default)
 - `RERANKER_MODEL` — defaults to `cross-encoder/ms-marco-MiniLM-L-12-v2`
-- `REBUILD_ON_STARTUP` — `false` locally by default; `true` in `docker-compose.yml` so the backend container rebuilds ChromaDB from `backend/knowledge/` at startup instead of copying host `vector_db/`
+- `REBUILD_ON_STARTUP` — `false` by default (including `docker-compose.yml`) so ChromaDB is built from `backend/knowledge/` when missing and verified by saved chunking metadata when present; set `true` to force rebuild
+- `REBUILD_ON_MISMATCH` — `false` by default (strict verification raises on chunking metadata mismatch; set `true` to rebuild automatically on mismatch)
 - `GROQ_BASE_URL` — defaults to `https://api.groq.com/openai/v1` (model: `openai/gpt-oss-120b`)
 - `ALLOWED_ORIGINS` — comma-separated origins for CORS (defaults to `http://localhost:*` and `http://127.0.0.1:*`)
 
@@ -116,7 +118,7 @@ docker compose up --build
 - Backend Health: `http://127.0.0.1:8000/health`
 - Stop containers: `docker compose down`
 
-*(Host `vector_db/` is excluded via `backend/.dockerignore`; `REBUILD_ON_STARTUP=true` rebuilds the `prod` ChromaDB index from `backend/knowledge/` on container startup so no stale host index is baked in. SQLite data inside the backend container is persisted in the `backend_data` Docker volume at `/app/data`.)*
+*(Host `vector_db/` is excluded via `backend/.dockerignore`. On first startup with an empty `backend_vector_db` named volume at `/app/vector_db`, the backend builds the `prod` ChromaDB index from `backend/knowledge/` PDFs; on subsequent restarts, saved chunking metadata is verified and the persisted index is reused without re-embedding. SQLite data is persisted in `backend_data` at `/app/data`.)*
 
 ---
 
@@ -137,17 +139,22 @@ docker compose up --build
 ```bat
 cd /d "C:\Users\Thirumaran V\incantum_ai_rag\backend"
 uv run python check_db.py
+uvx ruff check --isolated --select E,F --ignore E501 config.py main.py database.py routes model rag_components logger exception evaluation tests
+uvx mypy --python-executable .venv/Scripts/python.exe --explicit-package-bases --ignore-missing-imports config.py main.py database.py routes model rag_components logger exception evaluation
 uv run python -m compileall config.py main.py database.py routes model rag_components logger exception evaluation tests
 uv run python -m unittest discover -s tests -v
 ```
 
-### RAG Evaluation (`backend/`)
+### RAG Evaluation & CI Gate (`backend/`)
 ```bat
+REM CI 10-question retrieval-only gate (no LLM calls, builds fresh index from PDFs, enforces loose thresholds)
+uv run python -m evaluation.evaluate_rag --dataset ..\evaluation\rag_eval_v2.jsonl --split dev --limit 10 --mode retrieval --env dev --variant combined --vector-db-path ..\scratch_ci_db --rebuild --retrieval-mode hybrid_rerank --ks 5 10 --min-hit-rate 0.80 --min-recall-at-5 0.75
+
 REM Compare dense, hybrid, dense_rerank, and hybrid_rerank on dev (retrieval only)
-uv run python -m evaluation.evaluate_rag --env dev --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split dev --compare-retrieval-modes --candidate-k 30 --ks 5 10 --retrieval-only
+uv run python -m evaluation.evaluate_rag --env dev --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split dev --compare-retrieval-modes --candidate-k 30 --ks 5 10 --mode retrieval
 
 REM Full end-to-end sealed_test run on prod winner
-uv run python -m evaluation.evaluate_rag --env prod --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split sealed_test --retrieval-mode hybrid_rerank --candidate-k 30 --ks 5 10 --judge-k 5
+uv run python -m evaluation.evaluate_rag --env prod --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split sealed_test --retrieval-mode hybrid_rerank --candidate-k 30 --ks 5 10 --mode full --judge
 ```
 
 ### Frontend (`frontend/`)

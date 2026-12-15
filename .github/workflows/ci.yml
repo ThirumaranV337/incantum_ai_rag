@@ -1,0 +1,176 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  frontend-checks:
+    name: Frontend Lint, Typecheck & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+  backend-checks-and-eval:
+    name: Backend Lint, Typecheck, Tests & Retrieval Gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install Python and locked dependencies
+        run: uv sync --locked
+
+      - name: Cache HuggingFace models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ runner.os }}-hf-${{ hashFiles('backend/config.py') }}
+
+      - name: Lint (ruff)
+        run: uvx ruff check --isolated --select E,F --ignore E501 config.py main.py database.py routes model rag_components logger exception evaluation tests
+
+      - name: Typecheck (mypy)
+        run: uvx mypy --python-executable .venv/bin/python --explicit-package-bases --ignore-missing-imports config.py main.py database.py routes model rag_components logger exception evaluation
+
+      - name: Bytecode compile check
+        run: uv run python -m compileall config.py main.py database.py routes model rag_components logger exception evaluation tests
+
+      - name: Unit tests
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: 10-question retrieval-only RAG gate (no LLM calls)
+        run: |
+          uv run python -m evaluation.evaluate_rag \
+            --dataset ../evaluation/rag_eval_v2.jsonl \
+            --split dev \
+            --limit 10 \
+            --mode retrieval \
+            --env dev \
+            --variant combined \
+            --vector-db-path "${{ runner.temp }}/ci_vector_db" \
+            --rebuild \
+            --retrieval-mode hybrid_rerank \
+            --ks 5 10 \
+            --min-hit-rate 0.80 \
+            --min-recall-at-5 0.75 \
+            --summary-file "$GITHUB_STEP_SUMMARY"
+
+  security-audit:
+    name: Secret Scan & Dependency Audit (Informative Only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Secret scan (gitleaks, non-blocking)
+        continue-on-error: true
+        shell: bash
+        run: |
+          GITLEAKS_VER="8.24.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --no-banner --redact --report-format json --report-path /tmp/gitleaks.json || true
+
+      - name: Backend dependency audit (pip-audit, non-blocking)
+        continue-on-error: true
+        working-directory: backend
+        run: |
+          uv export --frozen --no-hashes --no-emit-project -o /tmp/backend-requirements.txt
+          uvx pip-audit -r /tmp/backend-requirements.txt --format json -o /tmp/pip-audit.json || true
+
+      - name: Frontend dependency audit (npm audit, non-blocking)
+        continue-on-error: true
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm audit --omit=dev --json > /tmp/npm-audit.json || true
+
+      - name: Post informative audit summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          def safe_load(path: str):
+              p = Path(path)
+              if not p.exists():
+                  return None
+              try:
+                  return json.loads(p.read_text(encoding="utf-8"))
+              except Exception:
+                  return None
+
+          gitleaks = safe_load("/tmp/gitleaks.json")
+          pip_audit = safe_load("/tmp/pip-audit.json")
+          npm_audit = safe_load("/tmp/npm-audit.json")
+
+          secret_count = len(gitleaks) if isinstance(gitleaks, list) else "unavailable"
+          pip_vulns = (
+              sum(len(dep.get("vulns", [])) for dep in pip_audit.get("dependencies", []))
+              if isinstance(pip_audit, dict)
+              else "unavailable"
+          )
+          npm_vulns = (
+              npm_audit.get("metadata", {}).get("vulnerabilities", {}).get("total", "unavailable")
+              if isinstance(npm_audit, dict)
+              else "unavailable"
+          )
+
+          print("### Informative Security & Dependency Audit (Non-Blocking)\n")
+          print("| Check | Findings | Status |")
+          print("| --- | ---: | --- |")
+          print(f"| Secret scan (`gitleaks`) | {secret_count} | Informative only |")
+          print(f"| Backend (`pip-audit`) | {pip_vulns} | Informative only |")
+          print(f"| Frontend (`npm audit --omit=dev`) | {npm_vulns} | Informative only |")
+          EOF

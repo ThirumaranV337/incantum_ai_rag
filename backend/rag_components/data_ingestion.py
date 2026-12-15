@@ -243,11 +243,7 @@ class DocumentIngestion:
         collection_name: str = "user_documents",
     ):
 
-        documents = (
-            self.ingestion_from_pdf_to_document_for_user_live(
-                path_name
-            )
-        )
+        documents = self.ingestion_from_pdf_to_document(path_name)
 
         chunks = self.chunking_pipeline(
             documents

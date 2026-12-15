@@ -74,7 +74,7 @@ class TestAskAndHealthAPI(unittest.TestCase):
                     "page": idx,
                     "total_pages": 30,
                     "Header 1": "Overview",
-                    "source": f"C:\\secret\\host\\path\\Incantum_AI_Synthetic_RAG_Dataset.pdf",
+                    "source": "C:\\secret\\host\\path\\Incantum_AI_Synthetic_RAG_Dataset.pdf",
                 },
             )
             for idx in range(4)

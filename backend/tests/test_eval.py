@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from evaluation.evaluate_rag import (
+    check_thresholds_and_write_summary,
     compute_retrieval_metrics,
     cosine_similarity,
     detect_refusal,
@@ -155,6 +156,18 @@ class TestRagEvaluation(unittest.TestCase):
         self.assertEqual(report.summary.total_tokens, 225)
         self.assertGreaterEqual(report.summary.p95_retrieval_latency_ms, 0.0)
         self.assertIn("5", report.summary.by_category["single_fact"].metrics_by_k)
+
+        with tempfile.TemporaryDirectory() as sumdir:
+            summary_path = Path(sumdir) / "summary.md"
+            self.assertEqual(
+                check_thresholds_and_write_summary(report, min_hit_rate=0.8, min_recall_at_5=0.5, summary_file=summary_path),
+                [],
+            )
+            self.assertIn("RAG Retrieval CI Gate — PASSED", summary_path.read_text(encoding="utf-8"))
+            failures = check_thresholds_and_write_summary(report, min_hit_rate=0.8, min_recall_at_5=0.8, summary_file=summary_path)
+            self.assertEqual(len(failures), 1)
+            self.assertIn("recall@5=0.5 < min_recall_at_5=0.8", failures[0])
+            self.assertIn("RAG Retrieval CI Gate — FAILED", summary_path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

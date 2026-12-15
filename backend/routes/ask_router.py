@@ -1,4 +1,3 @@
-from sqlalchemy import over
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from hashlib import sha256
@@ -13,7 +12,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlmodel import Session
+from sqlmodel import Session, col
 
 from database import get_session
 from logger.logger import logging
@@ -72,7 +71,7 @@ def _create_groq_llm() -> ChatOpenAI:##creating the chat completions call to ope
     return ChatOpenAI(
         model=GROQ_MODEL,
         base_url=base_url,
-        api_key=api_key,
+        api_key=api_key,  # type: ignore[arg-type]
         streaming=True,
     )
 
@@ -133,9 +132,9 @@ def claim_key(session: Session, key: str, request_hash: str) -> bool:
         .on_conflict_do_update(
             index_elements=["key"],
             set_=fresh,
-            where=IdempotencyRecord.expires_at < now,  # only take over EXPIRED rows
+            where=col(IdempotencyRecord.expires_at) < now,  # only take over EXPIRED rows
         )
-        .returning(IdempotencyRecord.key)
+        .returning(col(IdempotencyRecord.key))
     )
     claimed_key = session.execute(stmt).scalar_one_or_none()
     session.commit()

@@ -43,14 +43,14 @@ def get_settings(
     """Resolve settings from environment variables with safe dev/prod defaults."""
     load_dotenv(BASE_DIR / ".env", override=False)
 
-    raw_env = (env or os.getenv("APP_ENV", "dev")).strip().lower()
+    raw_env = (env if env is not None else os.getenv("APP_ENV", "dev")).strip().lower()
     resolved_env: AppEnv = "prod" if raw_env in ("prod", "production") else "dev"
 
     env_file = BASE_DIR / f".env.{resolved_env}"
     if env_file.exists():
         load_dotenv(env_file, override=False)
 
-    raw_variant = (chunker_variant or os.getenv("CHUNKER_VARIANT", "combined")).strip().lower()
+    raw_variant = (chunker_variant if chunker_variant is not None else os.getenv("CHUNKER_VARIANT", "combined")).strip().lower()
     if raw_variant not in ("recursive_only", "header_only", "combined"):
         raise ValueError(f"Unsupported CHUNKER_VARIANT: {raw_variant}")
     resolved_variant: ChunkerVariant = raw_variant  # type: ignore[assignment]
@@ -64,6 +64,7 @@ def get_settings(
     candidate_k = int(os.getenv("CANDIDATE_K", "30"))
     retriever_k = int(os.getenv("RETRIEVER_K", "5"))
     reranker_model = os.getenv("RERANKER_MODEL", DEFAULT_RERANKER_MODEL).strip() or DEFAULT_RERANKER_MODEL
+    rebuild_on_mismatch = os.getenv("REBUILD_ON_MISMATCH", "false").strip().lower() in ("1", "true", "yes")
     rebuild_on_startup = os.getenv("REBUILD_ON_STARTUP", "false").strip().lower() in ("1", "true", "yes")
 
     raw_db_path = (os.getenv("VECTOR_DB_PATH", "") if vector_db_path is None else str(vector_db_path)).strip()
@@ -109,6 +110,6 @@ def get_settings(
         vector_db_path=resolved_db_path,
         collection_name=resolved_collection,
         database_url=database_url,
-        rebuild_on_mismatch=False,
+        rebuild_on_mismatch=rebuild_on_mismatch,
         rebuild_on_startup=rebuild_on_startup,
     )

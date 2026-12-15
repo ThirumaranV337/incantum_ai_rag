@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import re
+import sys
 import time
 from typing import Any
 
@@ -253,7 +254,7 @@ def _create_eval_llm() -> ChatOpenAI:
     if not api_key:
         raise RuntimeError("GROQ_API is not configured in backend/.env or environment")
     base_url = os.getenv("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).strip() or DEFAULT_GROQ_BASE_URL
-    return ChatOpenAI(model=GROQ_MODEL, base_url=base_url, api_key=api_key, streaming=False, temperature=0)
+    return ChatOpenAI(model=GROQ_MODEL, base_url=base_url, api_key=api_key, streaming=False, temperature=0)  # type: ignore[arg-type]
 
 
 def _invoke_with_retry(llm: ChatOpenAI, messages: list[Any], max_attempts: int = 4) -> tuple[str, int, int, int]:
@@ -392,8 +393,10 @@ def run_evaluation(
             documents = reranker.retrieve_dense_and_rerank(item["question"], candidate_k=candidate_k, top_k=max_k)
         elif norm_mode == "hybrid" and reranker is not None:
             documents = reranker.retrieve_hybrid(item["question"], candidate_k=max(candidate_k, max_k))[:max_k]
-        else:
+        elif retriever is not None:
             documents = retriever.invoke(item["question"])
+        else:
+            documents = []
         retrieval_ms = (time.perf_counter() - t0) * 1000
 
         sources = extract_sources_from_documents(documents)
@@ -509,6 +512,53 @@ def run_evaluation(
     )
 
 
+def check_thresholds_and_write_summary(
+    report: EvalReport,
+    min_hit_rate: float | None = None,
+    min_recall_at_5: float | None = None,
+    summary_file: Path | None = None,
+) -> list[str]:
+    """Validate loose retrieval thresholds and optionally append a Markdown summary."""
+    m5 = report.summary.metrics_by_k.get("5") or {}
+    m10 = report.summary.metrics_by_k.get("10") or {}
+    hit_rate_5 = m5.get("hit_rate", report.summary.page_hit_rate)
+    recall_5 = m5.get("recall", report.summary.mean_page_recall)
+
+    failures: list[str] = []
+    if min_hit_rate is not None and (hit_rate_5 is None or hit_rate_5 < min_hit_rate):
+        failures.append(f"hit_rate@5={hit_rate_5} < min_hit_rate={min_hit_rate}")
+    if min_recall_at_5 is not None and (recall_5 is None or recall_5 < min_recall_at_5):
+        failures.append(f"recall@5={recall_5} < min_recall_at_5={min_recall_at_5}")
+
+    if summary_file is not None:
+        status = "FAILED" if failures else "PASSED"
+        summary_file.parent.mkdir(parents=True, exist_ok=True)
+        lines = [
+            f"### RAG Retrieval CI Gate — {status}",
+            "",
+            f"- **Mode / Variant:** `{report.retrieval_mode}` / `{report.variant}` (`split={report.split}`, `{report.summary.answerable_questions}/{report.summary.total_questions}` answerable)",
+            "",
+            "| Metric | Value | Threshold |",
+            "| --- | ---: | ---: |",
+            f"| Hit Rate@5 | {hit_rate_5 if hit_rate_5 is not None else 'n/a'} | {min_hit_rate if min_hit_rate is not None else '-'} |",
+            f"| Recall@5 | {recall_5 if recall_5 is not None else 'n/a'} | {min_recall_at_5 if min_recall_at_5 is not None else '-'} |",
+            f"| Precision@5 | {m5.get('precision', 'n/a')} | - |",
+            f"| nDCG@5 | {m5.get('ndcg', 'n/a')} | - |",
+            f"| MRR@5 | {m5.get('mrr', 'n/a')} | - |",
+            f"| Recall@10 | {m10.get('recall', 'n/a')} | - |",
+            f"| Mean Retrieval Latency | {report.summary.mean_retrieval_latency_ms} ms | - |",
+            f"| P95 Retrieval Latency | {report.summary.p95_retrieval_latency_ms} ms | - |",
+            "",
+        ]
+        if failures:
+            lines.append("**Threshold failures:** " + "; ".join(failures))
+            lines.append("")
+        with summary_file.open("a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines))
+
+    return failures
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate Incantum AI RAG pipeline.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
@@ -534,6 +584,9 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--delay", type=float, default=0.3)
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--min-hit-rate", type=float, default=None, help="Fail if Hit Rate@5 falls below this value")
+    parser.add_argument("--min-recall-at-5", type=float, default=None, help="Fail if Recall@5 falls below this value")
+    parser.add_argument("--summary-file", type=Path, default=None, help="Optional Markdown file (e.g. $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args()
 
     if args.compare_retrieval_modes:
@@ -677,6 +730,16 @@ def main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     print(json.dumps(report.summary.model_dump(), indent=2))
+
+    failures = check_thresholds_and_write_summary(
+        report,
+        min_hit_rate=args.min_hit_rate,
+        min_recall_at_5=args.min_recall_at_5,
+        summary_file=args.summary_file,
+    )
+    if failures:
+        print(f"Retrieval gate failed: {'; '.join(failures)}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
