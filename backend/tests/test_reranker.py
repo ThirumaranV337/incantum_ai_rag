@@ -76,6 +76,16 @@ class TestHybridReranker(unittest.TestCase):
         self.assertEqual(len(top_docs), 1)
         self.assertIn("exact_winner", top_docs[0].page_content)
 
+        mock_vectorstore.similarity_search_by_vector.return_value = [doc_low, doc_high]
+        mock_vectorstore._embedding_function = SimpleNamespace(embed_query=lambda _q: [0.1, 0.2])
+        timed_docs, timings = reranker.retrieve_with_timings(
+            "query", retrieval_mode="dense_rerank", candidate_k=10, top_k=1
+        )
+        self.assertEqual(len(timed_docs), 1)
+        self.assertIn("embed_ms", timings)
+        self.assertIn("retrieve_ms", timings)
+        self.assertIn("rerank_ms", timings)
+
 
 if __name__ == "__main__":
     unittest.main()

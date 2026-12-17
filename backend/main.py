@@ -11,12 +11,13 @@ from fastapi.staticfiles import StaticFiles
 
 from config import get_settings
 from database import init_db, purge_expired
-from logger.logger import logging
+from logger.logger import log_stage, logging
 from model.health_models import HealthResponse
 from rag_components.data_ingestion import DocumentIngestion
 from rag_components.hybrid_reranker import HybridReranker
 from routes.ask_router import router as ask_router
 from routes.sources_router import router as sources_router
+from routes.traces_router import router as traces_router
 
 logger = logging.getLogger(__name__)##used to add the cureent file name safely to the logging
 
@@ -128,13 +129,15 @@ async def request_id_log_middleware(request: Request, call_next):
 
     duration_ms = (time.perf_counter() - start_time) * 1000
     response.headers["X-Request-ID"] = request_id
-    logger.info(
-        "request_id=%s completed method=%s path=%s status_code=%d duration_ms=%.2f",
-        request_id,
-        request.method,
-        request.url.path,
-        response.status_code,
-        duration_ms,
+    log_stage(
+        logger,
+        request_id=request_id,
+        stage="http",
+        duration_ms=duration_ms,
+        outcome="error" if response.status_code >= 500 else "ok",
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
     )
     return response
 
@@ -142,6 +145,7 @@ async def request_id_log_middleware(request: Request, call_next):
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(ask_router)
 app.include_router(sources_router)
+app.include_router(traces_router)
 
 
 @app.get("/")

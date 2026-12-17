@@ -1,11 +1,14 @@
 from pathlib import Path
 
+from typing import Any
+
 from dotenv import load_dotenv
 from sqlalchemy import delete, event
 from sqlmodel import Session, SQLModel, col, create_engine
 
 from config import get_settings
 from model.idempotency_models import IdempotencyRecord, utcnow
+from model.trace_models import TraceSpanRecord
 
 load_dotenv(override=True)
 
@@ -51,8 +54,17 @@ def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
 
 
 def init_db() -> None:
-    """Create the table if it doesn't exist."""
+    """Create tables (idempotency_records, trace_spans) if missing."""
+    _ = TraceSpanRecord
     SQLModel.metadata.create_all(engine)
+
+
+def save_trace_spans(session: Any, spans: list[TraceSpanRecord]) -> None:
+    """Persist per-stage trace spans cleanly when backed by a real SQLModel Session."""
+    if not spans or not hasattr(session, "add_all") or not hasattr(session, "commit"):
+        return
+    session.add_all(spans)
+    session.commit()
 
 
 def purge_expired() -> None:

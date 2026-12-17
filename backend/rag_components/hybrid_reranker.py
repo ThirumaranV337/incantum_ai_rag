@@ -1,6 +1,7 @@
 from collections import Counter
 import math
 import re
+import time
 from typing import Any
 
 from langchain_core.documents import Document
@@ -55,13 +56,23 @@ class HybridReranker:
         else:
             self.cross_encoder = None
 
-    def retrieve_hybrid(self, query: str, candidate_k: int = 40) -> list[Document]:
+    def retrieve_hybrid(
+        self,
+        query: str,
+        candidate_k: int = 40,
+        query_vector: list[float] | None = None,
+    ) -> list[Document]:
         """Retrieve candidate_k chunks using Dense + BM25 fused via Reciprocal Rank Fusion."""
         if not self.documents:
+            if query_vector is not None and hasattr(self.vectorstore, "similarity_search_by_vector"):
+                return self.vectorstore.similarity_search_by_vector(query_vector, k=candidate_k)
             return self.vectorstore.similarity_search(query, k=candidate_k)
 
         fetch_k = min(candidate_k, len(self.documents))
-        dense_docs = self.vectorstore.similarity_search(query, k=fetch_k)
+        if query_vector is not None and hasattr(self.vectorstore, "similarity_search_by_vector"):
+            dense_docs = self.vectorstore.similarity_search_by_vector(query_vector, k=fetch_k)
+        else:
+            dense_docs = self.vectorstore.similarity_search(query, k=fetch_k)
 
         # Score all corpus docs with Okapi BM25 (k1=1.5, b=0.75)
         q_tokens = re.findall(r"[a-z0-9]+", query.lower())
@@ -113,3 +124,46 @@ class HybridReranker:
         """Run hybrid retrieval for candidate_k chunks, then cross-encoder rerank to top_k."""
         candidates = self.retrieve_hybrid(query, candidate_k=candidate_k)
         return self.rerank(query, candidates, top_k=top_k)
+
+    def retrieve_with_timings(
+        self,
+        query: str,
+        retrieval_mode: str = "hybrid_rerank",
+        candidate_k: int = 30,
+        top_k: int = 5,
+    ) -> tuple[list[Document], dict[str, float]]:
+        """Execute retrieval and return documents alongside embed/retrieve/rerank durations (ms)."""
+        embed_fn = getattr(self.vectorstore, "_embedding_function", None)
+        query_vec: list[float] | None = None
+        embed_ms = 0.0
+        if embed_fn is not None and hasattr(embed_fn, "embed_query") and hasattr(self.vectorstore, "similarity_search_by_vector"):
+            t_emb = time.perf_counter()
+            query_vec = embed_fn.embed_query(query)
+            embed_ms = round((time.perf_counter() - t_emb) * 1000, 2)
+
+        t_ret = time.perf_counter()
+        if retrieval_mode in ("dense", "bi_encoder", "dense_rerank"):
+            fetch_k = (
+                top_k
+                if retrieval_mode in ("dense", "bi_encoder")
+                else (min(candidate_k, len(self.documents)) if self.documents else candidate_k)
+            )
+            candidates = (
+                self.vectorstore.similarity_search_by_vector(query_vec, k=fetch_k)
+                if query_vec is not None
+                else self.vectorstore.similarity_search(query, k=fetch_k)
+            )
+        else:
+            cand_limit = top_k if retrieval_mode == "hybrid" else candidate_k
+            candidates = self.retrieve_hybrid(query, candidate_k=cand_limit, query_vector=query_vec)
+        retrieve_ms = round((time.perf_counter() - t_ret) * 1000, 2)
+
+        rerank_ms = 0.0
+        if retrieval_mode in ("dense_rerank", "hybrid_rerank"):
+            t_rr = time.perf_counter()
+            docs = self.rerank(query, candidates, top_k=top_k)
+            rerank_ms = round((time.perf_counter() - t_rr) * 1000, 2)
+        else:
+            docs = candidates[:top_k]
+
+        return docs, {"embed_ms": embed_ms, "retrieve_ms": retrieve_ms, "rerank_ms": rerank_ms}

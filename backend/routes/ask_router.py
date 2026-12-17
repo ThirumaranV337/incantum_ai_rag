@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from datetime import timedelta
 from hashlib import sha256
 import os
+import time
 from typing import Any
 
 from dotenv import load_dotenv
@@ -13,11 +14,14 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col
+import tiktoken
 
-from database import get_session
-from logger.logger import logging
+from database import get_session, save_trace_spans
+from logger.logger import log_stage, logging, redact_text
 from model.ask_router_models import SSEDoneEvent, SSEErrorEvent, SSESourcesEvent, SSETokenEvent, replay
 from model.idempotency_models import IdempotencyRecord, utcnow
+from model.trace_models import TraceSpanRecord, estimate_llm_cost_usd
+from rag_components.hybrid_reranker import HybridReranker
 from rag_components.source_utils import extract_sources_from_documents
 
 load_dotenv(override=True)
@@ -228,18 +232,88 @@ async def ask_question(
         retriever_k = getattr(settings, "retriever_k", 4)
         candidate_k = getattr(settings, "candidate_k", 30)
         retrieval_mode = getattr(settings, "retrieval_mode", "hybrid_rerank")
+        embed_model = getattr(settings, "embedding_model", "sentence-transformers/all-mpnet-base-v2")
+        reranker_model = getattr(settings, "reranker_model", "cross-encoder/ms-marco-MiniLM-L-12-v2")
         reranker = getattr(request.app.state, "reranker", None)
-        if reranker is not None:
+        stage_timings = {"embed_ms": 0.0, "retrieve_ms": 0.0, "rerank_ms": 0.0}
+
+        if isinstance(reranker, HybridReranker):
+            documents, stage_timings = await run_in_threadpool(
+                reranker.retrieve_with_timings,
+                question,
+                retrieval_mode,
+                candidate_k,
+                retriever_k,
+            )
+        elif reranker is not None:
+            t_ret = time.perf_counter()
             if retrieval_mode == "dense_rerank":
                 documents = await run_in_threadpool(reranker.retrieve_dense_and_rerank, question, candidate_k, retriever_k)
             elif retrieval_mode == "hybrid":
                 documents = await run_in_threadpool(reranker.retrieve_hybrid, question, retriever_k)
             else:
                 documents = await run_in_threadpool(reranker.retrieve_and_rerank, question, candidate_k, retriever_k)
+            stage_timings["rerank_ms" if "rerank" in retrieval_mode else "retrieve_ms"] = round(
+                (time.perf_counter() - t_ret) * 1000, 2
+            )
         else:
+            t_ret = time.perf_counter()
             retriever = vectorstore.as_retriever(search_kwargs={"k": retriever_k})
             documents = await run_in_threadpool(retriever.invoke, question)
-        logger.info("request_id=%s retrieved_count=%d", request_id, len(documents))
+            stage_timings["retrieve_ms"] = round((time.perf_counter() - t_ret) * 1000, 2)
+
+        redacted_q = redact_text(normalized_question)[:120]
+        retrieve_model = "chroma+bm25_rrf" if retrieval_mode in ("hybrid", "hybrid_rerank") else "chroma_dense"
+        pending_spans: list[TraceSpanRecord] = [
+            TraceSpanRecord(
+                request_id=request_id,
+                stage="embed",
+                model=embed_model,
+                duration_ms=stage_timings["embed_ms"],
+                outcome="ok",
+                redacted_input=redacted_q,
+            ),
+            TraceSpanRecord(
+                request_id=request_id,
+                stage="retrieve",
+                model=retrieve_model,
+                duration_ms=stage_timings["retrieve_ms"],
+                outcome="ok",
+                redacted_input=redacted_q,
+                metadata_json={"retrieved_count": len(documents), "retrieval_mode": retrieval_mode},
+            ),
+        ]
+        log_stage(logger, request_id=request_id, stage="embed", duration_ms=stage_timings["embed_ms"], outcome="ok", model=embed_model)
+        log_stage(
+            logger,
+            request_id=request_id,
+            stage="retrieve",
+            duration_ms=stage_timings["retrieve_ms"],
+            outcome="ok",
+            message=f"retrieved_count={len(documents)}",
+            model=retrieve_model,
+        )
+        if retrieval_mode in ("dense_rerank", "hybrid_rerank") or stage_timings["rerank_ms"] > 0:
+            pending_spans.append(
+                TraceSpanRecord(
+                    request_id=request_id,
+                    stage="rerank",
+                    model=reranker_model,
+                    duration_ms=stage_timings["rerank_ms"],
+                    outcome="ok",
+                    redacted_input=redacted_q,
+                    metadata_json={"kept": len(documents), "candidate_k": candidate_k},
+                )
+            )
+            log_stage(
+                logger,
+                request_id=request_id,
+                stage="rerank",
+                duration_ms=stage_timings["rerank_ms"],
+                outcome="ok",
+                model=reranker_model,
+                kept=len(documents),
+            )
 
         sources = extract_sources_from_documents(documents)
         messages = _build_messages(question, documents)
@@ -265,6 +339,10 @@ async def ask_question(
         answer_parts: list[str] = []
         completed = False
         released = False
+        gen_start = time.perf_counter()
+        prompt_tokens = 0
+        completion_tokens = 0
+        total_tokens = 0
         try:
             yield _format_sse(
                 "sources",
@@ -272,6 +350,14 @@ async def ask_question(
             )
 
             async for chunk in llm.astream(messages):
+                usage = getattr(chunk, "usage_metadata", None) or {}
+                if not usage:
+                    meta = getattr(chunk, "response_metadata", None) or {}
+                    usage = meta.get("token_usage") or meta.get("usage") or {}
+                if isinstance(usage, dict) and usage:
+                    prompt_tokens = int(usage.get("input_tokens") or usage.get("prompt_tokens") or prompt_tokens)
+                    completion_tokens = int(usage.get("output_tokens") or usage.get("completion_tokens") or completion_tokens)
+                    total_tokens = int(usage.get("total_tokens") or (prompt_tokens + completion_tokens))
                 token = _extract_chunk_text(chunk)
                 if token:
                     answer_parts.append(token)
@@ -280,23 +366,92 @@ async def ask_question(
                         SSETokenEvent(request_id=request_id, content=token),
                     )
 
+            gen_ms = round((time.perf_counter() - gen_start) * 1000, 2)
+            answer_text = "".join(answer_parts)
+            if total_tokens == 0:
+                prompt_text = " ".join(str(getattr(m, "content", "")) for m in messages)
+                try:
+                    enc = tiktoken.get_encoding("cl100k_base")
+                    prompt_tokens = len(enc.encode(prompt_text))
+                    completion_tokens = len(enc.encode(answer_text))
+                except Exception:
+                    prompt_tokens = max(1, len(prompt_text) // 4) if prompt_text else 0
+                    completion_tokens = max(1, len(answer_text) // 4) if answer_text else 0
+                total_tokens = prompt_tokens + completion_tokens
+            est_cost = estimate_llm_cost_usd(GROQ_MODEL, prompt_tokens, completion_tokens)
+
             result = replay(
                 request_id=request_id,
                 status_code=status.HTTP_200_OK,
-                answer="".join(answer_parts),
+                answer=answer_text,
                 sources=sources,
             )
             if clean_key is not None:
                 complete_key(session, clean_key, result)
 
+            pending_spans.append(
+                TraceSpanRecord(
+                    request_id=request_id,
+                    stage="generate",
+                    model=GROQ_MODEL,
+                    duration_ms=gen_ms,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    estimated_cost_usd=est_cost,
+                    outcome="ok",
+                    redacted_input=redacted_q,
+                )
+            )
+            try:
+                save_trace_spans(session, pending_spans)
+            except Exception:
+                logger.exception("request_id=%s failed saving trace spans", request_id)
+
             completed = True
-            logger.info("request_id=%s completed /ask/ stream answer_len=%d", request_id, len(result.answer))
+            log_stage(
+                logger,
+                request_id=request_id,
+                stage="generate",
+                duration_ms=gen_ms,
+                outcome="ok",
+                message=f"completed /ask/ stream answer_len={len(result.answer)}",
+                model=GROQ_MODEL,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                cost_usd=est_cost,
+            )
             yield _format_sse(
                 "done",
                 SSEDoneEvent(request_id=request_id, status_code=status.HTTP_200_OK),
             )
         except Exception:
-            logger.exception("request_id=%s streaming failed in /ask/", request_id)
+            gen_ms = round((time.perf_counter() - gen_start) * 1000, 2)
+            log_stage(
+                logger,
+                request_id=request_id,
+                stage="generate",
+                duration_ms=gen_ms,
+                outcome="error",
+                message="streaming failed in /ask/",
+                level=logging.ERROR,
+                model=GROQ_MODEL,
+            )
+            pending_spans.append(
+                TraceSpanRecord(
+                    request_id=request_id,
+                    stage="generate",
+                    model=GROQ_MODEL,
+                    duration_ms=gen_ms,
+                    outcome="error",
+                    redacted_input=redacted_q,
+                )
+            )
+            try:
+                save_trace_spans(session, pending_spans)
+            except Exception:
+                pass
             if clean_key is not None and not released:
                 try:
                     release_key(session, clean_key)

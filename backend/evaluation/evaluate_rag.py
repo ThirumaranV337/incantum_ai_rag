@@ -27,6 +27,7 @@ from model.eval_models import (
     JudgeVerdict,
     RetrievalMetricsAtK,
 )
+from model.trace_models import estimate_llm_cost_usd
 from rag_components.data_ingestion import DocumentIngestion
 from rag_components.hybrid_reranker import HybridReranker
 from rag_components.source_utils import extract_sources_from_documents
@@ -150,11 +151,11 @@ def _mean(values: list[float | int]) -> float | None:
     return round(sum(values) / len(values), 4) if values else None
 
 
-def _p95(values: list[float]) -> float | None:
+def _percentile(values: list[float], q: float) -> float | None:
     if not values:
         return None
     ordered = sorted(values)
-    idx = min(len(ordered) - 1, max(0, math.ceil(0.95 * len(ordered)) - 1))
+    idx = min(len(ordered) - 1, max(0, math.ceil(q * len(ordered)) - 1))
     return round(ordered[idx], 2)
 
 
@@ -217,6 +218,24 @@ def aggregate_results(
     overall = build_cat(results)
     ret_latencies = [r.retrieval_latency_ms for r in results]
     gen_latencies = [r.generation_latency_ms for r in results if r.generation_latency_ms is not None]
+    stage_series: dict[str, list[float]] = {
+        "embed": [r.embed_latency_ms for r in results if r.embed_latency_ms > 0],
+        "retrieve": [r.retrieve_latency_ms for r in results if r.retrieve_latency_ms > 0],
+        "rerank": [r.rerank_latency_ms for r in results if r.rerank_latency_ms > 0],
+        "generate": gen_latencies,
+    }
+    stage_latencies_ms = {
+        name: {"p50": _percentile(vals, 0.50) or 0.0, "p95": _percentile(vals, 0.95) or 0.0}
+        for name, vals in stage_series.items()
+        if vals
+    }
+    slowest_stage = (
+        max(stage_latencies_ms.items(), key=lambda kv: kv[1]["p95"])[0]
+        if stage_latencies_ms
+        else None
+    )
+    total_cost = sum(r.estimated_cost_usd for r in results)
+    cost_per_query = round(total_cost / len(results), 8) if results else 0.0
 
     return EvalSummary(
         total_questions=len(results),
@@ -233,12 +252,16 @@ def aggregate_results(
         mrr=overall.mrr,
         metrics_by_k=overall.metrics_by_k,
         mean_retrieval_latency_ms=round(sum(ret_latencies) / len(ret_latencies), 2) if ret_latencies else 0.0,
-        p95_retrieval_latency_ms=_p95(ret_latencies) or 0.0,
+        p95_retrieval_latency_ms=_percentile(ret_latencies, 0.95) or 0.0,
         mean_generation_latency_ms=_mean(gen_latencies),
-        p95_generation_latency_ms=_p95(gen_latencies),
+        p95_generation_latency_ms=_percentile(gen_latencies, 0.95),
         total_prompt_tokens=sum(r.prompt_tokens for r in results),
         total_completion_tokens=sum(r.completion_tokens for r in results),
         total_tokens=sum(r.total_tokens for r in results),
+        cost_per_query_usd=cost_per_query,
+        cost_per_1000_queries_usd=round(cost_per_query * 1000.0, 4),
+        slowest_stage=slowest_stage,
+        stage_latencies_ms=stage_latencies_ms,
         mean_semantic_similarity=overall.mean_semantic_similarity,
         mean_correctness=overall.mean_correctness,
         mean_groundedness=overall.mean_groundedness,
@@ -387,14 +410,35 @@ def run_evaluation(
         answerable = bool(item.get("answerable", True))
 
         t0 = time.perf_counter()
-        if norm_mode == "hybrid_rerank" and reranker is not None:
+        embed_ms = 0.0
+        retrieve_ms = 0.0
+        rerank_ms = 0.0
+        if isinstance(reranker, HybridReranker):
+            documents, timings = reranker.retrieve_with_timings(
+                item["question"],
+                retrieval_mode=norm_mode,
+                candidate_k=candidate_k,
+                top_k=max_k,
+            )
+            embed_ms = timings["embed_ms"]
+            retrieve_ms = timings["retrieve_ms"]
+            rerank_ms = timings["rerank_ms"]
+        elif norm_mode == "hybrid_rerank" and reranker is not None:
             documents = reranker.retrieve_and_rerank(item["question"], candidate_k=candidate_k, top_k=max_k)
         elif norm_mode == "dense_rerank" and reranker is not None:
             documents = reranker.retrieve_dense_and_rerank(item["question"], candidate_k=candidate_k, top_k=max_k)
         elif norm_mode == "hybrid" and reranker is not None:
             documents = reranker.retrieve_hybrid(item["question"], candidate_k=max(candidate_k, max_k))[:max_k]
+        elif isinstance(vectorstore, Chroma) and hasattr(embeddings, "embed_query"):
+            t_emb = time.perf_counter()
+            q_vec = embeddings.embed_query(item["question"])
+            embed_ms = round((time.perf_counter() - t_emb) * 1000, 2)
+            t_ret = time.perf_counter()
+            documents = vectorstore.similarity_search_by_vector(q_vec, k=max_k)
+            retrieve_ms = round((time.perf_counter() - t_ret) * 1000, 2)
         elif retriever is not None:
             documents = retriever.invoke(item["question"])
+            retrieve_ms = round((time.perf_counter() - t0) * 1000, 2)
         else:
             documents = []
         retrieval_ms = (time.perf_counter() - t0) * 1000
@@ -475,12 +519,16 @@ def run_evaluation(
                 ndcg=primary_metrics.ndcg if primary_metrics else None,
                 reciprocal_rank=primary_metrics.mrr if primary_metrics else None,
                 metrics_by_k=metrics_by_k,
+                embed_latency_ms=embed_ms,
+                retrieve_latency_ms=retrieve_ms,
+                rerank_latency_ms=rerank_ms,
                 retrieval_latency_ms=round(retrieval_ms, 2),
                 generated_answer=generated_answer,
                 generation_latency_ms=round(generation_ms, 2) if generation_ms is not None else None,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 total_tokens=total_tokens,
+                estimated_cost_usd=estimate_llm_cost_usd(GROQ_MODEL, prompt_tokens, completion_tokens) if total_tokens else 0.0,
                 semantic_similarity=semantic_similarity,
                 refused_detected=refused_detected,
                 judge=judge_verdict,

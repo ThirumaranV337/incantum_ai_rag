@@ -8,12 +8,15 @@ from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 from database import get_session
+from logger.logger import JsonLogFormatter, logging, redact_text
 import main
 from model.ask_router_models import replay
 from model.idempotency_models import IdempotencyRecord, utcnow
+from model.trace_models import TraceSpanRecord
 import routes.ask_router as ask_router
 from routes.ask_router import ask_question, claim_key, complete_key, release_key
 
@@ -669,6 +672,115 @@ class TestSQLiteIdempotencyStore(unittest.TestCase):
             self.assertTrue(claim_key(session, "k1", "hash-2"))
             release_key(session, "k1")
             self.assertIsNone(session.get(IdempotencyRecord, "k1"))
+
+
+class TestObservabilityTracesAndLogging(unittest.TestCase):
+    """Verify JSON stdout formatting, secret redaction, SQLite trace persistence, and /traces/."""
+
+    def test_redact_text_and_json_formatter(self) -> None:
+        raw = "Authorization: Bearer gsk_1234567890abcdef GROQ_API=secret_xyz C:\\Users\\Alice\\file.pdf"
+        redacted = redact_text(raw)
+        self.assertNotIn("gsk_1234567890abcdef", redacted)
+        self.assertNotIn("secret_xyz", redacted)
+        self.assertNotIn("Alice", redacted)
+
+        record = logging.LogRecord(
+            name="test",
+            level=logging.INFO,
+            pathname="",
+            lineno=1,
+            msg=raw,
+            args=(),
+            exc_info=None,
+        )
+        record.request_id = "req-1"
+        record.stage = "generate"
+        record.duration_ms = 12.34
+        record.outcome = "ok"
+        parsed = json.loads(JsonLogFormatter().format(record))
+        self.assertEqual(parsed["request_id"], "req-1")
+        self.assertEqual(parsed["stage"], "generate")
+        self.assertEqual(parsed["duration_ms"], 12.34)
+        self.assertEqual(parsed["outcome"], "ok")
+        self.assertNotIn("secret_xyz", parsed["message"])
+
+    def test_ask_persists_trace_spans_and_traces_endpoints_return_summary(self) -> None:
+        engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        _ = TraceSpanRecord
+        SQLModel.metadata.create_all(engine)
+
+        orig_vs = getattr(main.app.state, "vectorstore", None)
+        orig_rr = getattr(main.app.state, "reranker", None)
+        orig_settings = getattr(main.app.state, "settings", None)
+        orig_overrides = dict(main.app.dependency_overrides)
+
+        mock_retriever = MagicMock()
+        mock_retriever.invoke.return_value = [
+            SimpleNamespace(page_content="Incantum AI policy", metadata={"file_name": "doc.pdf", "page": 0})
+        ]
+        mock_vs = MagicMock()
+        mock_vs.as_retriever.return_value = mock_retriever
+        mock_llm = MagicMock()
+        mock_llm.astream.side_effect = lambda _msgs: _async_chunk_iter(
+            [
+                SimpleNamespace(
+                    content="Grounded answer.",
+                    usage_metadata={"input_tokens": 120, "output_tokens": 30, "total_tokens": 150},
+                )
+            ]
+        )
+
+        def _override_session():
+            with Session(engine) as session:
+                yield session
+
+        try:
+            main.app.dependency_overrides[get_session] = _override_session
+            main.app.state.vectorstore = mock_vs
+            main.app.state.reranker = None
+            main.app.state.settings = SimpleNamespace(
+                retriever_k=4,
+                candidate_k=30,
+                retrieval_mode="dense",
+                embedding_model="sentence-transformers/all-mpnet-base-v2",
+                reranker_model="cross-encoder/ms-marco-MiniLM-L-12-v2",
+                collection_name="incantum_company",
+            )
+            with (
+                patch.dict(os.environ, {"GROQ_API": "test-groq-api-key"}, clear=False),
+                patch.object(ask_router, "ChatOpenAI", MagicMock(return_value=mock_llm)),
+            ):
+                client = TestClient(main.app)
+                ask_resp = client.post("/ask/", params={"question": "Test trace Bearer secret_tok_99999?"})
+                self.assertEqual(ask_resp.status_code, 200)
+                rid = ask_resp.headers["X-Request-ID"]
+
+                tr_resp = client.get("/traces/", params={"request_id": rid})
+                self.assertEqual(tr_resp.status_code, 200)
+                body = tr_resp.json()
+                stages = [s["stage"] for s in body["spans"]]
+                self.assertEqual(stages, ["embed", "retrieve", "generate"])
+                gen_span = body["spans"][-1]
+                self.assertEqual(gen_span["total_tokens"], 150)
+                self.assertGreater(gen_span["estimated_cost_usd"], 0.0)
+                self.assertNotIn("secret_tok_99999", gen_span["redacted_input"])
+                self.assertIn("generate", body["stage_summary"])
+
+                ui_resp = client.get("/traces/ui", params={"request_id": rid})
+                self.assertEqual(ui_resp.status_code, 200)
+                self.assertIn("SQLite Pipeline Trace Inspector", ui_resp.text)
+                self.assertNotIn("secret_tok_99999", ui_resp.text)
+        finally:
+            main.app.dependency_overrides.clear()
+            main.app.dependency_overrides.update(orig_overrides)
+            main.app.state.vectorstore = orig_vs
+            main.app.state.reranker = orig_rr
+            main.app.state.settings = orig_settings
+            engine.dispose()
 
 
 if __name__ == "__main__":

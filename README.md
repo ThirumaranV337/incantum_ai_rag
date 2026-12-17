@@ -14,18 +14,20 @@ incantum_ai_rag/
 │   ├── database.py                   # SQLite SQLModel engine (dev_idempotency.db / idempotency.db)
 │   ├── check_db.py                   # SQLite table & connectivity check
 │   ├── routes/
-│   │   ├── ask_router.py             # POST /ask/ SSE streaming (sources/token/done/error) + idempotency
-│   │   └── sources_router.py         # GET /sources/ & GET /sources/{file_name}
-│   ├── model/                        # Pydantic & SQLModel schemas (ask, health, sources, eval, idempotency)
+│   │   ├── ask_router.py             # POST /ask/ SSE streaming + idempotency + per-stage spans/tokens
+│   │   ├── sources_router.py         # GET /sources/ & GET /sources/{file_name}
+│   │   └── traces_router.py          # GET /traces/ (JSON) & GET /traces/ui (HTML SQLite trace inspector)
+│   ├── model/                        # Pydantic & SQLModel schemas (ask, health, sources, eval, idempotency, trace)
 │   ├── rag_components/
 │   │   ├── data_ingestion.py         # Configurable chunkers (recursive_only, header_only, combined), metadata check, force_rebuild
-│   │   ├── hybrid_reranker.py        # Dense/Hybrid (all-mpnet-base-v2 + BM25 RRF) + CrossEncoder reranker (dense_rerank / hybrid_rerank)
+│   │   ├── hybrid_reranker.py        # Dense/Hybrid + CrossEncoder reranker + embed/retrieve/rerank timing breakdown
 │   │   └── source_utils.py           # Sanitized SourceChunk formatting & pagination helpers
-│   ├── evaluation/evaluate_rag.py    # Multi-index & 4-mode evaluator (Recall@k, Precision@k, nDCG@k, MRR@k, P95 latency, tokens, judge)
+│   ├── evaluation/evaluate_rag.py    # Multi-index, 4-mode & per-stage p50/p95 + cost evaluator
+│   ├── logger/logger.py              # Single-line JSON logs to stdout + secret/PII redaction
 │   ├── static/                       # Lightweight HTML/CSS SSE chat UI served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
 │   ├── vector_db/                    # Local ChromaDB collections (excluded from Docker context; rebuilt at container startup)
-│   ├── tests/                        # unittest suite (32 tests: API, eval, ingestion, reranker)
+│   ├── tests/                        # unittest suite (34 tests: API, traces, redaction, eval, ingestion, reranker)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── frontend/                         # Next.js 16.5.0 (App Router) + Tailwind CSS chat UI
@@ -35,13 +37,13 @@ incantum_ai_rag/
 │   ├── tests/chatApi.test.ts         # node:test unit suite (11 tests)
 │   ├── Dockerfile
 │   └── package.json
-├── evaluation/                       # v2.0 JSONL dataset (rag_eval_v2.jsonl, DATASET_CARD.md), EVALUATION_REPORT.md, and run JSONs
+├── evaluation/                       # v2.0 JSONL dataset, DATASET_CARD.md, EVALUATION_REPORT.md, LATENCY_COST_REPORT.md, and run JSONs
 ├── .github/workflows/ci.yml          # GitHub Actions CI: lint/tsc/tests, 10-question retrieval gate, non-blocking audits
 ├── docker-compose.yml                # Combined backend (APP_ENV=prod, named /app/vector_db volume) + frontend orchestration
 ├── specs/                            # API and frontend specifications
 ├── agents/                           # Agent & review guidelines
 ├── docs/                             # Reference PDFs and review PDFs
-└── Review/                           # Verification reports (review1.md - 2026-12-15_review8.md)
+└── Review/                           # Verification reports (review1.md - 2026-12-17_review9.md)
 ```
 
 ---
@@ -129,7 +131,8 @@ docker compose up --build
 - `GET /health` — Returns `{ status, request_id, vectorstore_ready, collection, vector_count }` (`503` if ChromaDB is unavailable).
 - `GET /sources/` — Lists indexed knowledge documents, page coverage, and chunk counts (`503` if ChromaDB is unavailable).
 - `GET /sources/{file_name}` — Returns paginated sanitized chunk excerpts (`page`, `limit`, `offset`) for a source document (`404` if not found).
-- `POST /ask/?question=<text>` — Retrieves hybrid candidates (`30`), reranks with the Cross-Encoder, keeps top `5` chunks, and streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`). Supports `Idempotency-Key` caching/replay and returns `X-Request-ID`.
+- `POST /ask/?question=<text>` — Retrieves hybrid candidates (`30`), reranks with the Cross-Encoder, keeps top `5` chunks, streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`), logs JSON stage events to `stdout`, and persists redacted `embed`/`retrieve`/`rerank`/`generate` spans (`TraceSpanRecord`) to SQLite.
+- `GET /traces/` & `GET /traces/ui` — Queries SQLite `trace_spans` (optional `?request_id=` / `?limit=`) with per-stage `p50`/`p95` latencies, token totals, estimated USD cost, and slowest stage (`GET /traces/ui` serves a lightweight HTML trace inspector).
 
 ---
 

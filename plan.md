@@ -1,88 +1,61 @@
-# Plan: Startup Index Persistence (Named Volume) & GitHub Actions CI Pipeline
+# Plan: Day 1 — Observability & Cost Control ("See Inside the System")
 
 ## Goal
-Automate Docker startup index lifecycle with persistent named volume storage and build a fast, non-LLM GitHub Actions CI pipeline covering lints, typechecks, tests, a 10-question retrieval regression gate with Job Summary reporting, and non-blocking security/dependency audits.
+Instrument `incantum_ai_rag` so every live `/ask/` request and offline evaluation run exposes per-stage timings (`embed`, `retrieve`, `rerank`, `generate`), structured JSON logs on `stdout`, persisted redacted traces with model & token counts, and a stage-level `p50`/`p95` + cost report comparing `v1 (dense)` vs `best (hybrid_rerank)`.
 
 ---
 
-## 1. Docker & Startup Index Lifecycle (`backend/Dockerfile`, `docker-compose.yml`, `backend/config.py`, `backend/main.py`)
+## 1. Structured JSON Logs to `stdout` (`backend/logger/logger.py`, `backend/main.py`, `backend/routes/ask_router.py`)
+1. **Configure JSON formatting to `stdout` in `backend/logger/logger.py`:**
+   - Emit single-line JSON logs to `sys.stdout` (while optionally keeping existing file logging or unified `StreamHandler(sys.stdout)` + `FileHandler`) with fields:
+     `ts`, `level`, `logger`, `request_id`, `stage`, `duration_ms`, `outcome`, plus optional metadata (`model`, `candidates`, `kept`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`).
+   - Add a **redaction helper** (`redact_text` / regex scrub) so API keys (`GROQ_API`, `gsk_...`, `Bearer ...`, `hf_...`, secrets) and host file paths never appear in logs, trace records, or UI screenshots.
+2. **Follow one request through every stage:**
+   - Request middleware in `backend/main.py` assigns `request_id` and logs request start/complete (`stage="http"`, `duration_ms`, `outcome`).
+   - `/ask/` in `backend/routes/ask_router.py` logs JSON records per stage (`embed`, `retrieve`, `rerank`, `generate`) sharing the same `request_id`.
 
-### Current State & Gap
-- `backend/Dockerfile` already omits `COPY vector_db ./vector_db` and creates `/app/vector_db` owned by non-root `appuser` (`chown -R appuser:appuser /app/logs /app/vector_db /app/data /home/appuser/.cache`), with `backend/.dockerignore` excluding `vector_db/`.
-- **Gap 1:** `docker-compose.yml` only mounts `backend_data:/app/data`; it does **not** mount a named volume at `/app/vector_db`, so rebuilt indexes are lost when the container is recreated.
-- **Gap 2:** `docker-compose.yml` currently sets `REBUILD_ON_STARTUP: "true"`, which forces `load_or_create_vector_database(..., force_rebuild=True)` to delete and rebuild the index on every restart instead of creating when missing and verifying saved chunking metadata when present.
+---
+
+## 2. Pipeline Tracing (`embed`, `retrieve`, `rerank`, `generate`) + SQLite Query Page
+
+### Backend Tracer Choice & Justification
+- Because no external Langfuse or OpenTelemetry server is configured in `.env`, Docker Desktop is offline, and `agents/agents.md` avoids adding new unapproved `pyproject.toml` dependencies (avoiding SDK/server version mismatch stalls), implement the **built-in SQLite trace store & query page fallback** directly on our existing SQLModel/SQLite stack (`backend/database.py`), and document why in the daily review.
 
 ### Changes
-1. **Verify `backend/Dockerfile`:** Keep `COPY vector_db` removed and preserve `mkdir -p /app/vector_db` + `chown -R appuser:appuser ... /app/vector_db ...` before `USER appuser`.
-2. **Update `docker-compose.yml`:**
-   - Remove `REBUILD_ON_STARTUP: "true"` (or set `REBUILD_ON_STARTUP: "false"` so `force_rebuild=False` by default).
-   - Mount a named volume at `/app/vector_db`:
-     - Under `services.backend.volumes`: add `backend_vector_db:/app/vector_db` alongside `backend_data:/app/data`.
-     - Under top-level `volumes:`: declare `backend_vector_db:`.
-3. **Verify `backend/config.py` & `backend/main.py`:**
-   - Expose optional `REBUILD_ON_MISMATCH` env var in `config.py` (defaulting to `False` so saved chunking settings are strictly verified on restart when `/app/vector_db` already exists, raising loudly on mismatch unless explicitly overridden).
-   - Confirm startup flow in `main.py` -> `load_or_create_vector_database(...)`:
-     - **Missing/empty volume:** Builds collection from `backend/knowledge/*.pdf` and writes chunking/embedding metadata (`chunker_variant`, `chunk_size`, `chunk_overlap`, `embedding_model`, `headers_to_split_on`).
-     - **Existing volume on restart:** Verifies saved metadata matches active settings and reuses the collection without re-embedding.
+1. **SQLite Trace Schema (`backend/model/trace_models.py`, `backend/database.py`):**
+   - Define `TraceSpanRecord(SQLModel, table=True)` storing:
+     `id`, `request_id` (indexed), `stage` (`embed` | `retrieve` | `rerank` | `generate`), `model`, `duration_ms`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `estimated_cost_usd`, `outcome` (`ok` | `error`), `redacted_input`, `metadata_json`, and `created_at`.
+   - `init_db()` creates the table automatically alongside `IdempotencyRecord`.
+2. **Per-Stage Instrumentation (`backend/rag_components/hybrid_reranker.py`, `backend/routes/ask_router.py`):**
+   - Add clean stage timing helpers / return optional stage timings without breaking existing callers or unit test mocks:
+     - `embed`: time `embeddings.embed_query(question)` (`model = settings.embedding_model`, falls back cleanly if a test double lacks `_embedding_function`).
+     - `retrieve`: time `similarity_search_by_vector` + BM25 RRF candidate fetch (`model = "chroma+bm25_rrf"` or `"chroma_dense"`).
+     - `rerank`: time `CrossEncoder.predict` (`model = settings.reranker_model`, skipped if `dense`/`hybrid`).
+     - `generate`: time Groq SSE streaming (`model = GROQ_MODEL`), capture `usage_metadata` from stream chunks if present (with `tiktoken` fallback when stream chunks omit usage metadata, keeping `_create_groq_llm` constructor args untouched so `test_api.py` passes) and compute estimated USD cost.
+   - Persist all 4 spans into `TraceSpanRecord` (both in live `/ask/` and mocked tests cleanly using `get_session`).
+3. **Trace Query API & Small Query Page (`backend/routes/traces_router.py`, `backend/main.py`):**
+   - `GET /traces/` (JSON): filter by optional `request_id` or `limit` (recent traces grouped or ordered with stage durations, models, token counts, cost, and redacted preview).
+   - `GET /traces/ui` (or `/traces?format=html`): clean lightweight HTML dashboard page showing recent traces, slowest stage, per-stage latencies (`p50`/`p95`), token totals, and `request_id` filter box — safe for screenshots with zero secrets/PII exposed.
 
 ---
 
-## 2. Backend & Frontend Quality Checks (Lints, Typechecks, Unit Tests)
-
-### Frontend (`frontend/`)
-Run in CI (and verify locally):
-- `npm ci`
-- `npm run lint` (`eslint`)
-- `npx tsc --noEmit` (TypeScript typecheck)
-- `npm test` (`node --test tests/chatApi.test.ts`, 11 tests)
-- `npm run build` (optional production build check if fast, kept separate or after `tsc`/tests)
-
-### Backend (`backend/`)
-- Install locked environment via `uv sync --locked` (using `astral-sh/setup-uv` in CI with HuggingFace/uv cache).
-- Run syntax, lint, typecheck, and unit tests without bloating `pyproject.toml` runtime dependencies:
-  - **Lint:** `uvx ruff check config.py main.py database.py routes model rag_components logger exception evaluation tests`
-  - **Typecheck (`tsc` equivalent):** `uvx mypy config.py main.py database.py routes model rag_components logger exception evaluation tests --ignore-missing-imports` (check locally during implementation and keep minimal/clean configuration in `pyproject.toml` `[tool.ruff]` / `[tool.mypy]` only if needed without adding dependencies)
-  - **Compile & Unit Tests:**
-    - `uv run python -m compileall config.py main.py database.py routes model rag_components logger exception evaluation tests`
-    - `uv run python -m unittest discover -s tests -v`
+## 3. Per-Stage Latency & Cost Report (`backend/evaluation/evaluate_rag.py`, `evaluation/LATENCY_COST_REPORT.md`)
+1. **Upgrade `evaluate_rag.py` (minimal edits):**
+   - Track per-stage timings (`embed_ms`, `retrieve_ms`, `rerank_ms`, `generate_ms`) alongside existing `retrieval_latency_ms` / `generation_latency_ms` and add `_percentile(values, 0.50)` (`p50`) & `p95` per stage in `EvalSummary` (`backend/model/eval_models.py`).
+   - Add per-query and per-1,000-query cost calculation from measured prompt/completion tokens (configured via CLI/env token rates, defaulting cleanly to documented Groq/OpenAI-compatible rates or explicit `$0` for local CPU embed/rerank + configurable `--input-cost-per-1m` / `--output-cost-per-1m`).
+2. **Run Comparison & Save `evaluation/LATENCY_COST_REPORT.md`:**
+   - Measure `p50` and `p95` per stage (`embed`, `retrieve`, `rerank`, `generate`) comparing **v1 (`dense`, `k=5`)** vs **best (`hybrid_rerank`, `k=5`)** on `rag_eval_v2.jsonl`.
+   - Report cost per query and cost per `1,000` queries, and explicitly name the **slowest stage**.
 
 ---
 
-## 3. Retrieval-Only CI Gate (`10` Questions, No LLM Calls) + Job Summary (`backend/evaluation/evaluate_rag.py`)
-
-### Changes to `backend/evaluation/evaluate_rag.py`
-Keep additions minimal (no extra helper bloat):
-1. Add optional threshold & summary CLI flags to `main()` in `evaluate_rag.py`:
-   - `--min-hit-rate` (e.g., `0.80` loose threshold on primary `@k` = `5`)
-   - `--min-recall-at-5` (e.g., `0.75` loose threshold)
-   - `--summary-file` (optional path, e.g., `$GITHUB_STEP_SUMMARY`, to append a compact Markdown table with `Hit Rate@5`, `Recall@5`, `Precision@5`, `nDCG@5`, `MRR@5`, `Recall@10`, `Mean/P95 Latency`, pass/fail thresholds, and chunking/retrieval config).
-2. Exit with non-zero status (`sys.exit(1)`) **only if** observed `hit_rate@5 < --min-hit-rate` or `recall@5 < --min-recall-at-5`.
-
-### CI Execution Command (Zero LLM Calls)
-- Dataset: first 10 answerable questions (`dev-001` through `dev-010`) from `evaluation/rag_eval_v2.jsonl` (`--split dev --limit 10`).
-- Build fresh index from `backend/knowledge/` PDFs into a temp path (`--vector-db-path ${{ runner.temp }}/ci_vector_db --rebuild --variant combined`), evaluate retrieval only (`--retrieval-only --retrieval-mode hybrid_rerank --ks 5 10`), enforce `--min-hit-rate 0.80 --min-recall-at-5 0.75`, and write metrics directly to `$GITHUB_STEP_SUMMARY`.
-- Add unit tests in `backend/tests/test_eval.py` covering threshold pass/fail exit behavior and summary Markdown generation.
+## 4. Verification, Tests & Daily Log (`Review/2026-12-17_review9.md` + PDF)
+1. **Tests:** Add unit tests in `backend/tests/` for JSON stdout log redaction, per-stage trace span persistence + `GET /traces/` query endpoint, and per-stage `p50`/`p95` + cost computation; run `ruff`, `mypy`, `compileall`, `unittest`, and live `/ask/` + `/traces/` verification.
+2. **Documentation & Review:** Update `README.md` (per `agents/agents.md`), generate `Review/2026-12-17_review9.md` & `docs/2026-12-17_review9.pdf` explicitly answering the 3 daily log questions:
+   - *Where does the time go?*
+   - *Why is `p95` better than the average?*
+   - *What must be redacted before sharing a screenshot?*
 
 ---
 
-## 4. Non-Blocking Security & Dependency Audits
-
-Run in CI with `continue-on-error: true` so findings are always surfaced in logs and `$GITHUB_STEP_SUMMARY`, **never blocking merges**:
-1. **Secret Scan (informative only):**
-   - Run `gitleaks` (or `uvx detect-secrets scan`) across the repository on PR/push history (`continue-on-error: true`) and append pass/finding count to `$GITHUB_STEP_SUMMARY`.
-2. **Dependency Audit (informative only):**
-   - **Backend:** Export frozen requirements (`uv export --frozen --no-hashes --no-emit-project -o /tmp/req.txt`) and run `uvx pip-audit -r /tmp/req.txt` (`continue-on-error: true`), appending vulnerability count to `$GITHUB_STEP_SUMMARY`.
-   - **Frontend:** Run `npm audit --omit=dev` (or `npm audit --json`) in `frontend/` (`continue-on-error: true`), appending severity breakdown to `$GITHUB_STEP_SUMMARY`.
-
----
-
-## 5. GitHub Actions Workflow & Documentation
-1. **Create `.github/workflows/ci.yml`:**
-   - Trigger on `push` (e.g. `main`) and `pull_request`.
-   - Jobs:
-     - `frontend-checks`: `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm test`.
-     - `backend-checks-and-eval`: Python 3.12 + `uv sync --locked`, `ruff check`, `mypy`, `compileall`, `unittest`, and 10-question retrieval-only `evaluate_rag.py` gate posting metrics to `$GITHUB_STEP_SUMMARY` (with HuggingFace cache to keep CI fast).
-     - `security-audit`: Informative-only (`continue-on-error: true`) secret scan + `pip-audit` + `npm audit` posting an informational summary table to `$GITHUB_STEP_SUMMARY`.
-2. **Update `README.md` & `Review/`:**
-   - Update `README.md` (per `agents/agents.md` rule) with named volume persistence (`/app/vector_db`), CI workflow stages, and commands run.
-   - Verify container persistence across restart (`docker compose up -d` -> confirm build from PDF -> `docker compose restart backend` -> confirm `"Existing vector database verified"` log without rebuild), plus all lint/typecheck/unit/eval/audit commands locally.
+Please confirm if you'd like me to proceed with implementing this plan (using the built-in SQLite trace table + `/traces` query page so we don't stall or add unapproved external dependencies).

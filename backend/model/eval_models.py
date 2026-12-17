@@ -63,12 +63,16 @@ class EvalItemResult(BaseModel):
     ndcg: float | None = None
     reciprocal_rank: float | None = None
     metrics_by_k: dict[str, RetrievalMetricsAtK] = Field(default_factory=dict)
+    embed_latency_ms: float = 0.0
+    retrieve_latency_ms: float = 0.0
+    rerank_latency_ms: float = 0.0
     retrieval_latency_ms: float = 0.0
     generated_answer: str | None = None
     generation_latency_ms: float | None = None
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    estimated_cost_usd: float = 0.0
     semantic_similarity: float | None = None
     refused_detected: bool | None = None
     judge: JudgeVerdict | None = None
@@ -116,6 +120,10 @@ class EvalSummary(BaseModel):
     total_prompt_tokens: int = 0
     total_completion_tokens: int = 0
     total_tokens: int = 0
+    cost_per_query_usd: float = 0.0
+    cost_per_1000_queries_usd: float = 0.0
+    slowest_stage: str | None = None
+    stage_latencies_ms: dict[str, dict[str, float]] = Field(default_factory=dict)
     mean_semantic_similarity: float | None = None
     mean_correctness: float | None = None
     mean_groundedness: float | None = None

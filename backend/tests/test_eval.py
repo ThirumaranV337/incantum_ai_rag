@@ -154,6 +154,16 @@ class TestRagEvaluation(unittest.TestCase):
         self.assertEqual(report.summary.total_prompt_tokens, 190)
         self.assertEqual(report.summary.total_completion_tokens, 35)
         self.assertEqual(report.summary.total_tokens, 225)
+        self.assertGreater(report.summary.cost_per_query_usd, 0.0)
+        self.assertAlmostEqual(
+            report.summary.cost_per_1000_queries_usd,
+            round(report.summary.cost_per_query_usd * 1000.0, 4),
+            places=4,
+        )
+        self.assertIn("generate", report.summary.stage_latencies_ms)
+        self.assertIn("p50", report.summary.stage_latencies_ms["generate"])
+        self.assertIn("p95", report.summary.stage_latencies_ms["generate"])
+        self.assertIsNotNone(report.summary.slowest_stage)
         self.assertGreaterEqual(report.summary.p95_retrieval_latency_ms, 0.0)
         self.assertIn("5", report.summary.by_category["single_fact"].metrics_by_k)
 
