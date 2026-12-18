@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from hashlib import sha256
 import json
 import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 from typing import Any
@@ -38,6 +40,7 @@ REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_DATASET_PATH = REPO_ROOT / "evaluation" / "rag_eval_v2.jsonl"
 ALL_VARIANTS: tuple[ChunkerVariant, ...] = ("recursive_only", "header_only", "combined")
 ALL_RETRIEVAL_MODES = ("dense", "hybrid", "dense_rerank", "hybrid_rerank")
+DEFAULT_JUDGE_MODEL = "qwen/qwen3.8-27b"
 
 REFUSAL_PATTERNS = (
     "do not know",
@@ -47,6 +50,10 @@ REFUSAL_PATTERNS = (
     "does not include",
     "does not contain",
     "does not mention",
+    "does not specify",
+    "do not specify",
+    "isn't specified",
+    "is not specified",
     "not present in the context",
     "not in the context",
     "not in the provided",
@@ -271,13 +278,26 @@ def aggregate_results(
     )
 
 
-def _create_eval_llm() -> ChatOpenAI:
+def _create_eval_llm(model_name: str = GROQ_MODEL) -> ChatOpenAI:
     load_dotenv(BACKEND_DIR / ".env", override=True)
     api_key = os.getenv("GROQ_API", "").strip()
     if not api_key:
         raise RuntimeError("GROQ_API is not configured in backend/.env or environment")
     base_url = os.getenv("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).strip() or DEFAULT_GROQ_BASE_URL
-    return ChatOpenAI(model=GROQ_MODEL, base_url=base_url, api_key=api_key, streaming=False, temperature=0)  # type: ignore[arg-type]
+    return ChatOpenAI(model=model_name, base_url=base_url, api_key=api_key, streaming=False, temperature=0)  # type: ignore[arg-type]
+
+
+def _get_git_commit() -> str:
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(REPO_ROOT),
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        return out or "unknown"
+    except Exception:
+        return "unknown"
 
 
 def _invoke_with_retry(llm: ChatOpenAI, messages: list[Any], max_attempts: int = 4) -> tuple[str, int, int, int]:
@@ -337,6 +357,7 @@ def run_evaluation(
     retrieval_mode: str = "dense",
     candidate_k: int = 30,
     reranker_model: str | None = None,
+    judge_model: str | None = None,
     vectorstore: Any | None = None,
     embeddings: Any | None = None,
     reranker: HybridReranker | None = None,
@@ -360,6 +381,30 @@ def run_evaluation(
         collection_name=collection_name,
     )
     resolved_reranker_model = reranker_model or settings.reranker_model
+    resolved_judge_model = (
+        judge_model
+        or os.getenv("EVAL_JUDGE_MODEL", "").strip()
+        or DEFAULT_JUDGE_MODEL
+    )
+    dataset_version = str(items[0].get("version", "1.0")) if items else "1.0"
+    config_payload = json.dumps(
+        {
+            "env": settings.env,
+            "variant": settings.chunker_variant,
+            "chunk_size": settings.chunk_size,
+            "chunk_overlap": settings.chunk_overlap,
+            "embedding_model": settings.embedding_model,
+            "retrieval_mode": norm_mode,
+            "candidate_k": candidate_k,
+            "reranker_model": resolved_reranker_model,
+            "ks": resolved_ks,
+            "mode": mode,
+            "use_judge": use_judge,
+            "judge_model": resolved_judge_model if use_judge else None,
+        },
+        sort_keys=True,
+    )
+    config_hash = sha256(config_payload.encode("utf-8")).hexdigest()[:12]
 
     if embeddings is None:
         embeddings = HuggingFaceEmbeddings(
@@ -393,9 +438,9 @@ def run_evaluation(
 
     if mode == "full":
         if answer_llm is None:
-            answer_llm = _create_eval_llm()
+            answer_llm = _create_eval_llm(GROQ_MODEL)
         if use_judge and judge_llm is None:
-            judge_llm = _create_eval_llm()
+            judge_llm = _create_eval_llm(resolved_judge_model)
 
     if norm_mode in ("hybrid", "dense_rerank", "hybrid_rerank") and reranker is None:
         reranker = HybridReranker(
@@ -543,11 +588,15 @@ def run_evaluation(
         else str(settings.vector_db_path)
     )
     return EvalReport(
+        git_commit=_get_git_commit(),
+        config_hash=config_hash,
+        dataset_version=dataset_version,
         env=settings.env,
         variant=variant or (collection_meta.get("chunker_variant") if collection_meta else None),
         retrieval_mode=norm_mode,
         candidate_k=candidate_k if norm_mode in ("hybrid", "dense_rerank", "hybrid_rerank") else None,
         reranker_model=resolved_reranker_model if norm_mode in ("dense_rerank", "hybrid_rerank") else None,
+        judge_model=resolved_judge_model if (mode == "full" and use_judge) else None,
         split=split,
         collection=settings.collection_name,
         vector_db_path=rel_db_path,
@@ -610,7 +659,7 @@ def check_thresholds_and_write_summary(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate Incantum AI RAG pipeline.")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
-    parser.add_argument("--split", choices=["dev", "sealed_test", "train", "test", "all"], default="dev")
+    parser.add_argument("--split", type=str, default="dev", help="Dataset split (e.g. dev, sealed_test, sealed_test_v3, all)")
     parser.add_argument("--env", choices=["dev", "prod"], default="dev")
     parser.add_argument("--variant", choices=list(ALL_VARIANTS), default="combined")
     parser.add_argument("--vector-db-path", type=Path, default=None)
@@ -622,6 +671,7 @@ def main() -> None:
     )
     parser.add_argument("--candidate-k", type=int, default=30)
     parser.add_argument("--reranker-model", type=str, default=None)
+    parser.add_argument("--judge-model", type=str, default=None, help=f"Separate judge model (default: {DEFAULT_JUDGE_MODEL})")
     parser.add_argument("--k", type=int, default=None, help="Primary k cutoff (defaults to first value in --ks)")
     parser.add_argument("--ks", type=int, nargs="+", default=[5, 10], help="Cutoffs to report (e.g. --ks 5 10)")
     parser.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
@@ -669,6 +719,7 @@ def main() -> None:
                 retrieval_mode=rmode,
                 candidate_k=args.candidate_k,
                 reranker_model=args.reranker_model,
+                judge_model=args.judge_model,
                 vectorstore=vs,
                 embeddings=shared_embeddings,
                 reranker=None if rmode == "dense" else shared_reranker,
@@ -687,7 +738,17 @@ def main() -> None:
                     for cat, cm in rep.summary.by_category.items()
                 },
             })
-        payload = {"split": args.split, "env": args.env, "variant": args.variant, "modes": rows}
+        payload = {
+            "git_commit": _get_git_commit(),
+            "config_hash": sha256(
+                json.dumps({"split": args.split, "env": args.env, "variant": args.variant, "ks": args.ks, "candidate_k": args.candidate_k}, sort_keys=True).encode("utf-8")
+            ).hexdigest()[:12],
+            "dataset_version": str(_load_dataset_items(args.dataset, args.split)[0].get("version", "1.0")) if _load_dataset_items(args.dataset, args.split) else "1.0",
+            "split": args.split,
+            "env": args.env,
+            "variant": args.variant,
+            "modes": rows,
+        }
         if args.output is not None:
             args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(json.dumps(payload, indent=2))
@@ -750,7 +811,16 @@ def main() -> None:
             ),
             reverse=True,
         )
-        payload = {"split": args.split, "winner": ranked[0]["variant"], "variants": ranked}
+        payload = {
+            "git_commit": _get_git_commit(),
+            "config_hash": sha256(
+                json.dumps({"split": args.split, "env": "dev", "ks": args.ks, "retrieval_mode": args.retrieval_mode, "candidate_k": args.candidate_k}, sort_keys=True).encode("utf-8")
+            ).hexdigest()[:12],
+            "dataset_version": str(_load_dataset_items(args.dataset, args.split)[0].get("version", "1.0")) if _load_dataset_items(args.dataset, args.split) else "1.0",
+            "split": args.split,
+            "winner": ranked[0]["variant"],
+            "variants": ranked,
+        }
         if args.output is not None:
             args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(json.dumps(payload, indent=2))
@@ -773,6 +843,7 @@ def main() -> None:
         retrieval_mode=args.retrieval_mode,
         candidate_k=args.candidate_k,
         reranker_model=args.reranker_model,
+        judge_model=args.judge_model,
     )
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)

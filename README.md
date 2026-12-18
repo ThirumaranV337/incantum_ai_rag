@@ -9,7 +9,7 @@ Full-stack company Q&A RAG application with a **FastAPI** backend (`backend/`) a
 ```text
 incantum_ai_rag/
 ├── backend/                          # FastAPI RAG API, ChromaDB, SQLite idempotency, Dockerfile
-│   ├── config.py                     # dev/prod AppSettings (APP_ENV, chunker, retrieval_mode, reranker, rebuild_on_startup)
+│   ├── config.py                     # dev/prod AppSettings (APP_ENV, chunker, retrieval_mode, RETRIEVER_K=8, reranker)
 │   ├── main.py                       # App lifespan, CORS, request_id logging, /, /ui, /health
 │   ├── database.py                   # SQLite SQLModel engine (dev_idempotency.db / idempotency.db)
 │   ├── check_db.py                   # SQLite table & connectivity check
@@ -22,7 +22,7 @@ incantum_ai_rag/
 │   │   ├── data_ingestion.py         # Configurable chunkers (recursive_only, header_only, combined), metadata check, force_rebuild
 │   │   ├── hybrid_reranker.py        # Dense/Hybrid + CrossEncoder reranker + embed/retrieve/rerank timing breakdown
 │   │   └── source_utils.py           # Sanitized SourceChunk formatting & pagination helpers
-│   ├── evaluation/evaluate_rag.py    # Multi-index, 4-mode & per-stage p50/p95 + cost evaluator
+│   ├── evaluation/evaluate_rag.py    # Provenance-tracked, 4-mode & calibrated-judge (qwen/qwen3.8-27b) evaluator
 │   ├── logger/logger.py              # Single-line JSON logs to stdout + secret/PII redaction
 │   ├── static/                       # Lightweight HTML/CSS SSE chat UI served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
@@ -37,13 +37,13 @@ incantum_ai_rag/
 │   ├── tests/chatApi.test.ts         # node:test unit suite (11 tests)
 │   ├── Dockerfile
 │   └── package.json
-├── evaluation/                       # v2.0 JSONL dataset, DATASET_CARD.md, EVALUATION_REPORT.md, LATENCY_COST_REPORT.md, and run JSONs
-├── .github/workflows/ci.yml          # GitHub Actions CI: lint/tsc/tests, 10-question retrieval gate, non-blocking audits
-├── docker-compose.yml                # Combined backend (APP_ENV=prod, named /app/vector_db volume) + frontend orchestration
+├── evaluation/                       # v2.0/v3.0 JSONL datasets, calibration, EVALUATION_REPORT.md, LATENCY_COST_REPORT.md, run JSONs
+├── .github/workflows/ci.yml          # GitHub Actions CI: CPU install, HF cache, lint/tsc/tests/build, 10q gate, docker-smoke, audits
+├── docker-compose.yml                # Backend (APP_ENV=prod, RETRIEVER_K=8, vector_db + hf_cache volumes) + frontend orchestration
 ├── specs/                            # API and frontend specifications
 ├── agents/                           # Agent & review guidelines
 ├── docs/                             # Reference PDFs and review PDFs
-└── Review/                           # Verification reports (review1.md - 2026-12-17_review9.md)
+└── Review/                           # Verification reports (review1.md - 2026-12-17_review10.md)
 ```
 
 ---
@@ -52,7 +52,7 @@ incantum_ai_rag/
 
 1. **Chunking (`combined` winner):** Splits PDFs by Markdown headers (`#`, `##`, `###`) followed by `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)` and persists chunking/embedding settings in Chroma collection metadata (verified on load).
 2. **Stage 1 — Hybrid Candidate Retrieval (`CANDIDATE_K=30`):** Combines dense vector search (`sentence-transformers/all-mpnet-base-v2`) and in-memory Okapi BM25 sparse search using Reciprocal Rank Fusion (`rrf_k=60`).
-3. **Stage 2 — Cross-Encoder Reranking (`RETRIEVER_K=5`):** Scores `(question, chunk)` pairs using `cross-encoder/ms-marco-MiniLM-L-12-v2` and forwards the top `5` chunks to Groq (`openai/gpt-oss-120b`).
+3. **Stage 2 — Cross-Encoder Reranking (`RETRIEVER_K=8`):** Scores `(question, chunk)` pairs using `cross-encoder/ms-marco-MiniLM-L-12-v2` and forwards the top `8` chunks to Groq (`openai/gpt-oss-120b`). Reranking stays ON by default (`hybrid_rerank`) because `dev` `top_k=8` tuning reaches `0.9601` Recall@8 (`0.9583` multi-doc synthesis vs `0.7500` dense); set `RETRIEVAL_MODE=dense` for a `<100 ms` retrieval fallback.
 
 ---
 
@@ -71,7 +71,7 @@ Environment presets (`backend/.env.dev` and `backend/.env.prod`) configure `APP_
 - `CHUNKER_VARIANT` — `combined` (default winner), `header_only`, or `recursive_only`
 - `RETRIEVAL_MODE` — `hybrid_rerank` (default), `dense_rerank` (dense + Cross-Encoder, no BM25), `hybrid`, `dense` (or legacy `bi_encoder`)
 - `CANDIDATE_K` — candidate pool size (`30` default)
-- `RETRIEVER_K` — final reranked chunks passed to the LLM (`5` default)
+- `RETRIEVER_K` — final reranked chunks passed to the LLM (`8` default; tuned from `5/6/8/10` on `dev`)
 - `RERANKER_MODEL` — defaults to `cross-encoder/ms-marco-MiniLM-L-12-v2`
 - `REBUILD_ON_STARTUP` — `false` by default (including `docker-compose.yml`) so ChromaDB is built from `backend/knowledge/` when missing and verified by saved chunking metadata when present; set `true` to force rebuild
 - `REBUILD_ON_MISMATCH` — `false` by default (strict verification raises on chunking metadata mismatch; set `true` to rebuild automatically on mismatch)
@@ -120,7 +120,7 @@ docker compose up --build
 - Backend Health: `http://127.0.0.1:8000/health`
 - Stop containers: `docker compose down`
 
-*(Host `vector_db/` is excluded via `backend/.dockerignore`. On first startup with an empty `backend_vector_db` named volume at `/app/vector_db`, the backend builds the `prod` ChromaDB index from `backend/knowledge/` PDFs; on subsequent restarts, saved chunking metadata is verified and the persisted index is reused without re-embedding. SQLite data is persisted in `backend_data` at `/app/data`.)*
+*(Host `vector_db/` is excluded via `backend/.dockerignore`. On first startup with an empty `backend_vector_db` named volume at `/app/vector_db`, the backend builds the `prod` ChromaDB index from `backend/knowledge/` PDFs; on subsequent restarts, saved chunking metadata is verified and the persisted index is reused without re-embedding. HuggingFace embedding and reranker weights are persisted in `backend_hf_cache` at `/home/appuser/.cache/huggingface`, and SQLite data is persisted in `backend_data` at `/app/data`.)*
 
 ---
 
@@ -131,7 +131,7 @@ docker compose up --build
 - `GET /health` — Returns `{ status, request_id, vectorstore_ready, collection, vector_count }` (`503` if ChromaDB is unavailable).
 - `GET /sources/` — Lists indexed knowledge documents, page coverage, and chunk counts (`503` if ChromaDB is unavailable).
 - `GET /sources/{file_name}` — Returns paginated sanitized chunk excerpts (`page`, `limit`, `offset`) for a source document (`404` if not found).
-- `POST /ask/?question=<text>` — Retrieves hybrid candidates (`30`), reranks with the Cross-Encoder, keeps top `5` chunks, streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`), logs JSON stage events to `stdout`, and persists redacted `embed`/`retrieve`/`rerank`/`generate` spans (`TraceSpanRecord`) to SQLite.
+- `POST /ask/?question=<text>` — Retrieves hybrid candidates (`30`), reranks with the Cross-Encoder, keeps top `8` chunks (`RETRIEVER_K=8`), streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`), logs JSON stage events to `stdout`, and persists redacted `embed`/`retrieve`/`rerank`/`generate` spans (`TraceSpanRecord`) to SQLite.
 - `GET /traces/` & `GET /traces/ui` — Queries SQLite `trace_spans` (optional `?request_id=` / `?limit=`) with per-stage `p50`/`p95` latencies, token totals, estimated USD cost, and slowest stage (`GET /traces/ui` serves a lightweight HTML trace inspector).
 
 ---
@@ -151,13 +151,13 @@ uv run python -m unittest discover -s tests -v
 ### RAG Evaluation & CI Gate (`backend/`)
 ```bat
 REM CI 10-question retrieval-only gate (no LLM calls, builds fresh index from PDFs, enforces loose thresholds)
-uv run python -m evaluation.evaluate_rag --dataset ..\evaluation\rag_eval_v2.jsonl --split dev --limit 10 --mode retrieval --env dev --variant combined --vector-db-path ..\scratch_ci_db --rebuild --retrieval-mode hybrid_rerank --ks 5 10 --min-hit-rate 0.80 --min-recall-at-5 0.75
+uv run python -m evaluation.evaluate_rag --dataset ..\evaluation\rag_eval_v3.jsonl --split dev --limit 10 --mode retrieval --env dev --variant combined --vector-db-path ..\scratch_ci_db --rebuild --retrieval-mode hybrid_rerank --ks 5 10 --min-hit-rate 0.80 --min-recall-at-5 0.75
 
-REM Compare dense, hybrid, dense_rerank, and hybrid_rerank on dev (retrieval only)
-uv run python -m evaluation.evaluate_rag --env dev --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split dev --compare-retrieval-modes --candidate-k 30 --ks 5 10 --mode retrieval
+REM Compare dense, hybrid, dense_rerank, and hybrid_rerank across k=5,6,8,10 on dev
+uv run python -m evaluation.evaluate_rag --env dev --variant combined --dataset ..\evaluation\rag_eval_v3.jsonl --split dev --compare-retrieval-modes --candidate-k 30 --ks 5 6 8 10 --mode retrieval
 
-REM Full end-to-end sealed_test run on prod winner
-uv run python -m evaluation.evaluate_rag --env prod --variant combined --dataset ..\evaluation\rag_eval_v2.jsonl --split sealed_test --retrieval-mode hybrid_rerank --candidate-k 30 --ks 5 10 --mode full --judge
+REM Full end-to-end sealed_test_v3 run on prod winner with calibrated qwen/qwen3.8-27b judge
+uv run python -m evaluation.evaluate_rag --env prod --variant combined --dataset ..\evaluation\rag_eval_v3.jsonl --split sealed_test_v3 --retrieval-mode hybrid_rerank --candidate-k 30 --k 8 --ks 5 8 10 --mode full --judge --judge-model qwen/qwen3.8-27b
 ```
 
 ### Frontend (`frontend/`)

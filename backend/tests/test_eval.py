@@ -49,6 +49,7 @@ class TestRagEvaluation(unittest.TestCase):
     def test_detect_refusal_and_cosine_and_parse_judge(self) -> None:
         self.assertTrue(detect_refusal("I do not know based on the available company information."))
         self.assertTrue(detect_refusal("I\u2019m sorry, the data does not include that and I can\u2019t answer."))
+        self.assertTrue(detect_refusal("The provided context does not specify the annual bonus."))
         self.assertFalse(detect_refusal("Incantum AI was founded in Halcyon Bay."))
         self.assertAlmostEqual(cosine_similarity([1.0, 0.0], [1.0, 0.0]), 1.0)
         self.assertAlmostEqual(cosine_similarity([1.0, 0.0], [0.0, 1.0]), 0.0)
@@ -145,6 +146,10 @@ class TestRagEvaluation(unittest.TestCase):
         self.assertEqual(report.env, "dev")
         self.assertEqual(report.variant, "header_only")
         self.assertEqual(report.collection, "custom_col")
+        self.assertEqual(report.dataset_version, "2.0")
+        self.assertTrue(report.git_commit)
+        self.assertEqual(len(report.config_hash), 12)
+        self.assertIsNotNone(report.judge_model)
         self.assertEqual(report.summary.metrics_by_k["5"]["recall"], 0.5)
         self.assertEqual(report.summary.metrics_by_k["10"]["recall"], 1.0)
         self.assertEqual(report.summary.metrics_by_k["5"]["precision"], 0.2)

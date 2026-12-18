@@ -6,9 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   frontend-checks:
-    name: Frontend Lint, Typecheck & Tests
+    name: Frontend Lint, Typecheck, Tests & Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -38,6 +41,9 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Production build
+        run: npm run build
+
   backend-checks-and-eval:
     name: Backend Lint, Typecheck, Tests & Retrieval Gate
     runs-on: ubuntu-latest
@@ -54,31 +60,42 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
-      - name: Install Python and locked dependencies
-        run: uv sync --locked
+      - name: Install Python 3.12 and CPU-only dependencies
+        run: |
+          uv venv .venv --python 3.12
+          uv export --frozen --no-dev --no-hashes --no-emit-project -o /tmp/req.txt
+          grep -vE '^(nvidia-|cuda-|triton==|torch==|[[:space:]]*#)' /tmp/req.txt > /tmp/req-cpu.txt
+          uv pip install --no-deps -r /tmp/req-cpu.txt
+          uv pip install --no-deps --index-url https://download.pytorch.org/whl/cpu "torch==2.15.*" || uv pip install --no-deps --index-url https://download.pytorch.org/whl/cpu torch
+
+      - name: Resolve HuggingFace model names for cache key
+        id: hf_models
+        run: |
+          KEYS=$(.venv/bin/python -c "from config import DEFAULT_EMBEDDING_MODEL, DEFAULT_RERANKER_MODEL; print((DEFAULT_EMBEDDING_MODEL + '-' + DEFAULT_RERANKER_MODEL).replace('/', '_'))")
+          echo "models=${KEYS}" >> "$GITHUB_OUTPUT"
 
       - name: Cache HuggingFace models
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: ${{ runner.os }}-hf-${{ hashFiles('backend/config.py') }}
+          key: ${{ runner.os }}-hf-${{ steps.hf_models.outputs.models }}-v1
 
-      - name: Lint (ruff)
-        run: uvx ruff check --isolated --select E,F --ignore E501 config.py main.py database.py routes model rag_components logger exception evaluation tests
+      - name: Lint (ruff 0.17.7)
+        run: uvx ruff==0.17.7 check --isolated --select E,F --ignore E501 config.py main.py database.py routes model rag_components logger exception evaluation tests
 
-      - name: Typecheck (mypy)
-        run: uvx mypy --python-executable .venv/bin/python --explicit-package-bases --ignore-missing-imports config.py main.py database.py routes model rag_components logger exception evaluation
+      - name: Typecheck (mypy 2.5.0)
+        run: uvx mypy==2.5.0 --python-executable .venv/bin/python --explicit-package-bases --ignore-missing-imports config.py main.py database.py routes model rag_components logger exception evaluation
 
       - name: Bytecode compile check
-        run: uv run python -m compileall config.py main.py database.py routes model rag_components logger exception evaluation tests
+        run: .venv/bin/python -m compileall config.py main.py database.py routes model rag_components logger exception evaluation tests
 
       - name: Unit tests
-        run: uv run python -m unittest discover -s tests -v
+        run: .venv/bin/python -m unittest discover -s tests -v
 
       - name: 10-question retrieval-only RAG gate (no LLM calls)
         run: |
-          uv run python -m evaluation.evaluate_rag \
-            --dataset ../evaluation/rag_eval_v2.jsonl \
+          .venv/bin/python -m evaluation.evaluate_rag \
+            --dataset ../evaluation/rag_eval_v3.jsonl \
             --split dev \
             --limit 10 \
             --mode retrieval \
@@ -91,6 +108,43 @@ jobs:
             --min-hit-rate 0.80 \
             --min-recall-at-5 0.75 \
             --summary-file "$GITHUB_STEP_SUMMARY"
+
+  docker-smoke:
+    name: Docker Compose Build & Health Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and start Compose stack
+        shell: bash
+        run: |
+          if [ ! -f backend/.env ]; then
+            printf "GROQ_API=ci-smoke-dummy\n" > backend/.env
+          fi
+          docker compose build
+          docker compose up -d
+
+      - name: Wait for /health and frontend HTTP 200
+        shell: bash
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS http://127.0.0.1:8000/health | grep -q '"vectorstore_ready":true'; then
+              curl -fsS http://127.0.0.1:3000/ >/dev/null
+              echo "Backend /health and frontend / returned OK"
+              curl -sS http://127.0.0.1:8000/health
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail 80
+          exit 1
+
+      - name: Teardown Compose stack
+        if: always()
+        shell: bash
+        run: docker compose down -v
 
   security-audit:
     name: Secret Scan & Dependency Audit (Informative Only)
@@ -114,7 +168,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Secret scan (gitleaks, non-blocking)
+      - name: Secret scan (gitleaks 8.24.2, non-blocking)
         continue-on-error: true
         shell: bash
         run: |
@@ -123,12 +177,12 @@ jobs:
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks detect --source . --no-banner --redact --report-format json --report-path /tmp/gitleaks.json || true
 
-      - name: Backend dependency audit (pip-audit, non-blocking)
+      - name: Backend dependency audit (pip-audit 2.10.1, non-blocking)
         continue-on-error: true
         working-directory: backend
         run: |
           uv export --frozen --no-hashes --no-emit-project -o /tmp/backend-requirements.txt
-          uvx pip-audit -r /tmp/backend-requirements.txt --format json -o /tmp/pip-audit.json || true
+          uvx pip-audit==2.10.1 -r /tmp/backend-requirements.txt --format json -o /tmp/pip-audit.json || true
 
       - name: Frontend dependency audit (npm audit, non-blocking)
         continue-on-error: true

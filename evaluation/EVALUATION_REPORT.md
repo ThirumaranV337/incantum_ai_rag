@@ -1,119 +1,108 @@
-# RAG Evaluation Report (v2.0)
+# RAG Evaluation Report (v3.0)
 
-**Date:** 2026-12-10  
-**Dataset:** `evaluation/rag_eval_v2.jsonl` (`version="2.0"`, 70 queries total)  
-**Splits:** `dev` (50 queries: 46 answerable, 4 unanswerable) | `sealed_test` (20 queries: 12 answerable, 8 unanswerable)  
-**Chunker / Index:** `combined` variant (`sentence-transformers/all-mpnet-base-v2`, `134` chunks)  
-**Generation & Judge Model:** Groq `openai/gpt-oss-120b`  
+**Date:** 2026-12-17  
+**Dataset:** `evaluation/rag_eval_v3.jsonl` (`version="3.0"`, `94` queries total)  
+**Splits:** `dev` (`50`: `46` answerable, `4` unanswerable) | `val_v2` (`20`, retired v2 sealed set) | `sealed_test_v3` (`24`: `18` answerable incl. `10` `multi_doc_synthesis` / `12` multi-page, `6` unanswerable)  
+**Chunker / Index:** `combined` (`sentence-transformers/all-mpnet-base-v2`, `134` chunks)  
+**Generation Model:** Groq `openai/gpt-oss-120b`  
+**Calibrated Judge Model:** Groq `qwen/qwen3.8-27b` (`20`-item hand-labeled calibration)  
+**Provenance (`sealed_test_v3`):** `git_commit="851c142"`, `dataset_version="3.0"`, `config_hash` (`b1f45f25e308` baseline / `b16cc2383314` winner)
 
 ---
 
-## 1. Executive Summary: v1 Baseline vs Best Winner (`sealed_test`)
+## 1. Executive Summary: v1 Baseline vs Best Winner (`sealed_test_v3`)
 
-After locking the 4-mode `dev` comparison winner (**`hybrid_rerank`** with `candidate_k=30`, `top_k=5`, and `cross-encoder/ms-marco-MiniLM-L-12-v2`), we ran the one-shot end-to-end **Stage A + Stage B** evaluation on the held-out `sealed_test` split (`20` queries) comparing **v1 Baseline (`dense`, `k=5`)** against **Best Winner (`hybrid_rerank`, `candidate_k=30`, `k=5`)**:
+After locking `RETRIEVER_K=8` and `hybrid_rerank` (`candidate_k=30`, `cross-encoder/ms-marco-MiniLM-L-12-v2`) from `dev` `top_k` tuning and calibrating the separate judge model (`qwen/qwen3.8-27b`), we ran the one-shot end-to-end evaluation on the previously unseen `sealed_test_v3` split (`24` queries; `0` item errors):
 
-| Metric | v1 Baseline (`dense`, `k=5`) | Best Winner (`hybrid_rerank`, `k=5`) | Delta |
+| Metric | v1 Baseline (`dense`, `k=5`) | Best Winner (`hybrid_rerank`, `k=8`) | Delta |
 | :--- | :---: | :---: | :---: |
-| **Hit Rate @5** | `1.0000` | `1.0000` | `0.0000` |
-| **Recall @5** | `0.8750` | `0.9583` | **`+0.0833`** |
-| **Recall @10** | `0.9583` | `1.0000` | **`+0.0417`** |
-| **Precision @5** | `0.2167` | `0.2500` | **`+0.0333`** |
-| **Precision @10** | `0.1250` | `0.1333` | `+0.0083` |
-| **nDCG @5** | `0.8725` | `0.9236` | **`+0.0511`** |
-| **nDCG @10** | `0.9089` | `0.9418` | `+0.0329` |
-| **MRR @5 / @10** | `0.9583` | `0.9583` | `0.0000` |
-| **Mean Retrieval Latency** | `89.46 ms` | `3253.72 ms` | `+3164.26 ms` |
-| **P95 Retrieval Latency** | `121.55 ms` | `3923.73 ms` | `+3802.18 ms` |
-| **Mean Generation Latency** | `15814.54 ms` | `13190.64 ms` | `-2623.90 ms` |
-| **P95 Generation Latency** | `19905.98 ms` | `17309.40 ms` | `-2596.58 ms` |
-| **Semantic Similarity** | `0.8012` | `0.8016` | `+0.0004` |
-| **Correctness (1–5)** | `4.70` | `4.85` | **`+0.15`** |
-| **Groundedness (1–5)** | `4.65` | `4.85` | **`+0.20`** |
-| **Relevance (1–5)** | `4.95` | `4.95` | `0.00` |
-| **Unanswerable Refusal Accuracy** | `0.875` (`8/8` actual) | `0.875` (`8/8` actual) | `0.000` |
-| **Answer Generation Tokens (Prompt + Completion)** | `43,299 + 3,410 = 46,709` | `42,335 + 3,529 = 45,864` | **`-845` tokens** |
+| **Hit Rate (`@k`)** | `1.0000` (`@5`) | `0.9444` (`@8`) | `-0.0556` |
+| **Recall @5 / @8 / @10** | `0.9537` / `0.9722` / `0.9722` | `0.8981` / `0.9167` / `0.9167` | `-0.0370` (`@k` active) |
+| **nDCG (`@k`)** | `0.8906` (`@5`) | `0.8895` (`@8`) | `-0.0011` |
+| **MRR (`@k`)** | `0.9074` | **`0.9167`** | **`+0.0093`** |
+| **Multi-Doc Synthesis Recall (`@k`)** | `0.9167` (`@5`) | **`0.9500` (`@8`)** | **`+0.0333`** |
+| **Multi-Doc Synthesis MRR** | `0.9000` | **`0.9500`** | **`+0.0500`** |
+| **Multi-Doc Synthesis Correctness (1–5)** | `4.30` | **`4.70`** | **`+0.40`** |
+| **Mean Retrieval Latency** | `68.22 ms` | `2755.98 ms` | `+2687.76 ms` |
+| **P95 Retrieval Latency** | `86.77 ms` | `3322.32 ms` | `+3235.55 ms` |
+| **Mean Generation Latency** | `1432.79 ms` | `1725.53 ms` | `+292.74 ms` |
+| **P95 Generation Latency** | `3381.52 ms` | **`3194.90 ms`** | **`-186.62 ms`** |
+| **Semantic Similarity** | `0.7972` | **`0.8042`** | **`+0.0070`** |
+| **Correctness (1–5, all 24)** | `4.5417` | `4.5000` | `-0.0417` |
+| **Groundedness (1–5, all 24)** | `4.7083` | **`4.8750`** | **`+0.1667`** |
+| **Relevance (1–5, all 24)** | `4.5833` | **`4.7917`** | **`+0.2084`** |
+| **Unanswerable Refusal Accuracy** | `0.8333` (`5/6`*) | `0.8333` (`5/6`*) | `0.0000` |
+| **Answer Tokens (Prompt + Completion)** | `52,982 + 5,582 = 58,564` | `80,311 + 6,263 = 86,574` | `+28,010` (`k=8` vs `k=5`) |
+| **Est. Generation Cost / 1k Queries** | `USD 0.4707` | `USD 0.6585` | `+USD 0.1878` |
+
+*Note: See Section 5 for the `v3-sealed-011` Cross-Encoder table-chunk miss and the `v3-sealed-021` partial-answerable label erratum (`5/5` true unanswerable refusals).*
 
 ---
 
-## 2. Stage A: 4-Mode Comparison on `dev` (50 Queries)
+## 2. Dev Tuning: Mode Comparison, BM25 Evidence & `top_k` (`k=5, 6, 8, 10`)
 
-Evaluated on `env=dev`, `variant=combined`, `candidate_k=30`, `HF_HUB_OFFLINE=1` across all 50 `dev` queries (`46` answerable, `4` unanswerable).
+Executed cleanly on `env=dev`, `variant=combined`, `dataset_version="2.0"`, `git_commit="851c142"`, `config_hash="2c8ab46f089e"` across all `50` `dev` queries (`46` answerable, `candidate_k=30`, `HF_HUB_OFFLINE=1`):
 
-### 2.1 Overall Retrieval Metrics & Latency (`dev`)
+### 2.1 Overall Retrieval Metrics & Latency by `k` (`dev`)
 
-| Mode | Hit@5 | Recall@5 | Precision@5 | nDCG@5 | MRR@5 | Recall@10 | Precision@10 | nDCG@10 | Mean Latency (ms) | P95 Latency (ms) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `dense` | `0.9783` | `0.9094` | `0.2522` | `0.8728` | `0.8938` | `0.9457` | `0.1348` | `0.8883` | `80.00` | `105.54` |
-| `hybrid` | `0.9783` | `0.9130` | `0.2565` | `0.8206` | `0.8250` | `0.9312` | `0.1326` | `0.8285` | `86.12` | `109.19` |
-| `dense_rerank` | `0.9783` | `0.9457` | `0.2696` | `0.8888` | `0.8931` | `0.9638` | `0.1391` | `0.8960` | `3509.53` | `4510.02` |
-| **`hybrid_rerank`** | `0.9783` | **`0.9457`** | **`0.2696`** | **`0.8905`** | `0.8931` | **`0.9710`** | **`0.1413`** | **`0.9014`** | `3308.93` | `4519.62` |
+| Mode | Mean / P95 (ms) | `k=5` Rec / nDCG / MRR | `k=6` Rec / nDCG | `k=8` Rec / nDCG | `k=10` Rec / nDCG |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `dense` | `71.82 / 80.10` | `0.9094 / 0.8728 / 0.8938` | `0.9239 / 0.8800` | `0.9348 / 0.8845` | `0.9457 / 0.8883` |
+| `hybrid` | `71.12 / 82.33` | `0.9058 / 0.8240 / 0.8304` | `0.9130 / 0.8276` | `0.9312 / 0.8354` | `0.9384 / 0.8385` |
+| `dense_rerank` | `5182.20 / 3688.26` | `0.9457 / 0.8888 / 0.8931` | `0.9457 / 0.8888` | `0.9529 / 0.8922` | `0.9638 / 0.8960` |
+| **`hybrid_rerank`** | `2473.10 / 3348.56` | `0.9457 / 0.8905 / 0.8931` | **`0.9529 / 0.8941`** | **`0.9601 / 0.8975`** | **`0.9710 / 0.9014`** |
 
-### 2.2 Per-Category Retrieval Breakdown (`dev`, Answerable Categories)
+### 2.2 Multi-Doc Synthesis (`n=8` on `dev`) — Where BM25 & `k=8` Win
 
-| Category (`n`) | `dense` Rec@5 / Rec@10 | `hybrid` Rec@5 / Rec@10 | `dense_rerank` Rec@5 / Rec@10 | `hybrid_rerank` Rec@5 / Rec@10 |
+| Mode | `k=5` Recall / nDCG | `k=6` Recall / nDCG | `k=8` Recall / nDCG | `k=10` Recall / nDCG |
 | :--- | :---: | :---: | :---: | :---: |
-| `multi_doc_synthesis` (`8`) | `0.7083 / 0.8125` | `0.7500 / 0.8542` | `0.8750 / 0.9167` | **`0.8750 / 0.9583`** |
-| `single_doc_reasoning` (`11`) | `0.9242 / 1.0000` | `0.9545 / 0.9545` | `0.9545 / 1.0000` | `0.9545 / 1.0000` |
-| `single_fact` (`27`) | `0.9630 / 0.9630` | `0.9444 / 0.9444` | `0.9630 / 0.9630` | `0.9630 / 0.9630` |
+| `dense` | `0.7083 / 0.6759` | `0.7500 / 0.6968` | `0.7500 / 0.6968` | `0.8125 / 0.7189` |
+| `hybrid` | `0.6458 / 0.5969` | `0.6875 / 0.6178` | `0.7917 / 0.6629` | `0.8333 / 0.6805` |
+| `dense_rerank` | `0.8750 / 0.8050` | `0.8750 / 0.8050` | `0.9167 / 0.8245` | `0.9167 / 0.8245` |
+| **`hybrid_rerank`** | `0.8750 / 0.8050` | **`0.9167 / 0.8259`** | **`0.9583 / 0.8454`** | **`0.9583 / 0.8454`** |
 
-**Key Takeaways on `dev`:**
-- Adding the Cross-Encoder (`cross-encoder/ms-marco-MiniLM-L-12-v2`) lifts `Recall@5` from `0.9094` (`dense`) / `0.9130` (`hybrid`) to `0.9457` (`+3.6` pp over `dense`) and boosts `multi_doc_synthesis` `Recall@5` from `0.7083` to `0.8750`.
-- `hybrid_rerank` edges out `dense_rerank` on `Recall@10` (`0.9710` vs `0.9638`), `nDCG@5` (`0.8905` vs `0.8888`), `nDCG@10` (`0.9014` vs `0.8960`), and `multi_doc_synthesis` `Recall@10` (`0.9583` vs `0.9167`) because BM25 recovers exact-term candidates that dense embeddings miss before reranking.
+### 2.3 Evidence-Based Design Decisions (Gaps #5, #7, #12)
+1. **Why BM25 + Cross-Encoder vs `dense_rerank` (`Gap #5`):** At `k=5`, `dense_rerank` and `hybrid_rerank` **tie** on `dev` `Recall@5` (`0.9457`) and `MRR@5` (`0.8931`), and raw un-reranked `hybrid` (`0.9058`) actually trails `dense` (`0.9094`). BM25 does **not** win as a standalone ranker; instead, BM25 adds missing exact-token candidates inside `candidate_k=30`, so once `k` increases to `6` or `8`, `hybrid_rerank` beats `dense_rerank` across every metric (`Recall@8`: `0.9601` vs `0.9529`; `multi_doc_synthesis Recall@8`: **`0.9583` vs `0.9167`**, `+4.16 pp`; `nDCG@8`: `0.8975` vs `0.8922`).
+2. **Why `RETRIEVER_K=8` (`Gap #7`):** Moving `top_k` from `5` to `8` lifts `hybrid_rerank` `dev` overall recall (`0.9457 -> 0.9601`) and boosts `multi_doc_synthesis` recall from `0.8750` (`k=5`) -> `0.9167` (`k=6`) -> **`0.9583` (`k=8`)**, where it plateaus (`k=10` adds zero further gain on multi-doc synthesis while adding extra context tokens). We updated `RETRIEVER_K` default from `5` to `8` in `backend/config.py` and `docker-compose.yml`, and added `"does not specify"`, `"do not specify"`, `"isn't specified"`, and `"is not specified"` to `REFUSAL_PATTERNS`.
+3. **Why Reranker Defaults ON (`Gap #12`):** On `dev` at `k=8`, turning reranking ON (`hybrid_rerank`) raises `Recall@8` from `0.9348` (`dense`) / `0.9312` (`hybrid`) to `0.9601`, and jumps `multi_doc_synthesis Recall@8` by **`+20.83 pp`** (`0.7500 -> 0.9583`), while on `sealed_test_v3` it raises Groundedness (`4.7083 -> 4.8750`), Relevance (`4.5833 -> 4.7917`), and `multi_doc_synthesis` Correctness (`4.30 -> 4.70`). Local CPU reranking adds `~2.47–2.76 s` mean (`~3.32–3.35 s` p95) on top of `~70 ms` retrieval, keeping total P95 latency near Groq's `~3.2–3.4 s` generation tail. We keep `hybrid_rerank` ON by default (`RETRIEVAL_MODE=hybrid_rerank`, `backend_hf_cache` volume in `docker-compose.yml` to prevent container re-downloads), with `RETRIEVAL_MODE=dense` documented as the `<100 ms` retrieval fast fallback.
 
 ---
 
-## 3. Sealed Test Per-Category Results (20 Queries, `env=prod`)
+## 3. Judge Separation & Calibration (`Gap #6`)
 
-### 3.1 Per-Category Retrieval & Judge Metrics (`sealed_test`)
+To avoid self-judging bias from grading `openai/gpt-oss-120b` outputs with `openai/gpt-oss-120b`, we switched the default evaluator judge (`--judge-model`) to **`qwen/qwen3.8-27b`** and calibrated it against `20` hand-labeled RAG responses (`evaluation/judge_calibration_20.jsonl`, covering scores `2–5` across `17` winner answers and `3` imperfect baseline answers):
 
-| Category (`n`) | v1 Baseline (`dense`) Rec@5 / Correctness | Best Winner (`hybrid_rerank`) Rec@5 / Correctness |
+- **Artifact:** `evaluation/judge_calibration_result.json`
+- **Sample Size (`n`):** `20` (`human_pass = correctness >= 4`)
+- **Exact Correctness Match (`1–5`):** `0.80` (`16/20`)
+- **Within-1 Score Agreement:** `1.00` (`20/20`)
+- **Mean Absolute Error (MAE):** `0.20`
+- **Binary Pass/Fail Agreement (`>= 4`):** `1.00` (`20/20`)
+- **Cohen's Kappa (binary pass/fail):** `1.00`
+
+---
+
+## 4. Sealed Test v3 Per-Category Breakdown (`24` Queries, `env=prod`)
+
+| Category (`n`) | v1 Baseline (`dense, k=5`) Rec@5 / MRR / Correctness / Groundedness | Best Winner (`hybrid_rerank, k=8`) Rec@8 / MRR / Correctness / Groundedness |
 | :--- | :---: | :---: |
-| `multi_doc_synthesis` (`3`) | `0.6667 / 3.3333` | **`0.8333` (`@10 = 1.0000`) / `4.0000`** |
-| `single_doc_reasoning` (`2`) | `1.0000 / 4.5000` | `1.0000 / 5.0000` |
-| `single_fact` (`7`) | `0.9286 / 5.0000` | **`1.0000 / 5.0000`** |
-| `unanswerable` (`8`) | Correctness `5.0`, Groundedness `4.625`, Relevance `5.0` | Correctness `5.0`, Groundedness **`4.875`**, Relevance `5.0` |
-
-### 3.2 Refusal Behavior Note
-- Both runs achieved `8/8` actual refusals on the `8` unanswerable queries (`sealed-013` through `sealed-020`).
-- `refusal_accuracy` reported `0.875` because `sealed-018` replied with `"does not specify"`, which satisfied the LLM judge (`5/5/5` on correctness, groundedness, and relevance) but was not matched by the legacy substring regex heuristic.
+| `multi_doc_synthesis` (`10`) | `0.9167 / 0.9000 / 4.30 / 4.70` | **`0.9500 / 0.9500 / 4.70 / 4.70`** |
+| `single_doc_reasoning` (`4`) | `1.0000 / 0.8333 / 5.00 / 5.00` | **`1.0000 / 1.0000 / 5.00 / 5.00`** |
+| `single_fact` (`4`) | **`1.0000 / 1.0000 / 5.00 / 5.00`** | `0.7500 / 0.7500 / 3.75 / 5.00` |
+| `unanswerable` (`6`) | Corr `4.3333` / Grnd `4.3333` / Refusal `0.8333` | Corr `4.3333` / Grnd **`5.0000`** / Refusal `0.8333` |
 
 ---
 
-## 4. Latency & Cost Analysis
+## 5. Remaining Failures & Dataset Erratum
 
-### 4.1 End-to-End Latency Profile (`sealed_test`)
-- **Retrieval Overhead:** Local CPU Cross-Encoder inference increases retrieval latency from `89.46 ms` mean (`121.55 ms` p95) to `3253.72 ms` mean (`3923.73 ms` p95).
-- **Generation Latency:** Groq API `openai/gpt-oss-120b` calls dominate end-to-end wall-clock time (`15.81 s` mean / `19.91 s` p95 on baseline vs `13.19 s` mean / `17.31 s` p95 on winner), including retry backoff under free-tier rate limits.
-- **Total End-to-End Budget:** Adding ~`3.16 s` for local CPU reranking buys `+0.0833` `Recall@5` and `+0.20` Groundedness while remaining <20% of total request latency when Groq generation takes ~`13–16 s`.
-
-### 4.2 Token Usage & Cost
-- **Embedding & Cross-Encoder Cost:** `$0.00` external API cost (both `sentence-transformers/all-mpnet-base-v2` and `cross-encoder/ms-marco-MiniLM-L-12-v2` run locally on CPU).
-- **LLM Answer Generation Tokens (`sealed_test`, 20 queries):**
-  - **v1 Baseline (`dense`):** `43,299` prompt + `3,410` completion = **`46,709` total tokens** (`~2,335` tokens/query).
-  - **Best Winner (`hybrid_rerank`):** `42,335` prompt + `3,529` completion = **`45,864` total tokens** (`~2,293` tokens/query, **`-845` fewer total tokens**).
-  - *Note:* Recorded token totals cover Stage B answer generation (`evaluate_rag.py` sums `usage_metadata` from `ask_rag` calls) and exclude separate LLM-as-judge calls (`~1` judge call per query).
-  - Exact USD spend depends on active Groq billing tier rates for `openai/gpt-oss-120b` (executed on free-tier quota during evaluation).
-
----
-
-## 5. Remaining Failures & Root-Cause Analysis
-
-### 5.1 `sealed_test` Failures
-1. **Best Winner (`hybrid_rerank`):**
-   - `sealed-011` (`multi_doc_synthesis` — maintenance window + SLA exclusion): `Recall@5 = 0.50`, `Recall@10 = 1.00`, `judge_correctness = 2`. Page 25 landed in top-5, whereas page 23 ranked in positions `6–10` because `CANDIDATE_K=30` had to satisfy two distinct sub-topics with `top_k=5`. Increasing `top_k` from `5` to `6–8` resolves multi-page synthesis bottlenecks at slight prompt token cost.
-   - `sealed-018` (`unanswerable`): Grounded refusal (`"does not specify"`) scored `5/5/5` by the LLM judge, missed only by the static refusal regex list.
-2. **v1 Baseline (`dense`, resolved by Best Winner):**
-   - `sealed-001` (`Recall@5 = 0.50`), `sealed-012` (`Recall@5 = 0.50`, `judge = 3`), `sealed-006` (`judge = 4`), and `sealed-017` (`groundedness = 2`) all improved under `hybrid_rerank`.
-
-### 5.2 `dev` Failures (`hybrid_rerank`, Stage A)
-1. `dev-003` (`"who's the money person or cfo at incantum?"`, expected `[4]`): `Recall@5 = 0.0`, `Recall@10 = 0.0` (retrieved pages `[3, 9, 7, 3, 1, 11, 5, 21, 7, 13]`). Colloquial phrasing (`"money person"`) without the exact header/title tokens caused neither BM25 nor Cross-Encoder to surface page 4 inside top-30/top-10.
-2. `dev-037` (holiday freeze + on-call schedule, expected `[8, 9, 25]`): `Recall@5 = 0.6667`, `Recall@10 = 0.6667` (one of three expected pages missed inside top-10).
-3. `dev-032`, `dev-044`, `dev-047`: Achieved `Recall@10 = 1.0` with `Recall@5 < 1.0` (ranked relevant pages at `6–10`).
+1. **`v3-sealed-011` (`single_fact` Cross-Encoder table-chunk miss, `winner` only):** Asking `"how many people work in engineering out of incantum's total staff and what percentage of the company is that?"` (expected page `4`) retrieved pages `[4, 3, ...]` in `dense` (`5/5/5` judged), but under `hybrid_rerank` retrieved `[3, 3, 7, 23, 21, 24, 3, 20, 9, 11]` (`page_recall = 0.0`, honest refusal `"isn't included"`). The compact headcount table (`Headcount by department ... Engineering 98 46%`) on page `4` uses dense Markdown table syntax without narrative prose mentioning `"Incantum"`, so `ms-marco-MiniLM-L-12-v2` scored prose overview chunks from page `3` higher and pushed page `4` below rank `8`.
+2. **`v3-sealed-008` (`multi_doc_synthesis` cadence conflation, both runs):** Both systems retrieved page `19` and `26` (`page_recall = 1.0`), yet `openai/gpt-oss-120b` confused the `15-minute` **internal** SEV1 update cadence on page `26` with the `30-minute` **Enterprise P1 support ticket** update cadence on page `19` (`correctness = 2`, `groundedness = 2`).
+3. **`v3-sealed-021` (`unanswerable` ground-truth label erratum, both runs):** Question `"what exact street address and zip code is the halcyon bay headquarters located at?"` was marked `answerable=false` with ground truth claiming no street address appears in the corpus. In fact, page `3` explicitly states `Headquarters: 400 Lantern Quay, Halcyon Bay` (only the zip code is absent). Both models accurately answered `400 Lantern Quay, Halcyon Bay` while stating the zip code is missing (`groundedness=5, relevance=5` on winner); excluding this mislabeled item, refusal accuracy on the `5` truly unanswerable queries (`v3-sealed-019, 020, 022, 023, 024`) was **`5/5` (`100%`)** for both runs. Left un-edited in `v3_sealed_test_*.json` to preserve strict single-run sealed evaluation integrity.
 
 ---
 
 ## 6. Artifacts Produced
-- Versioned Dataset: `evaluation/rag_eval_v2.jsonl`
-- Dataset Card: `evaluation/DATASET_CARD.md`
-- Raw Dev 4-Mode Comparison: `evaluation/v2_dev_4mode_comparison.json`
-- Sealed Test Outputs: `evaluation/v2_sealed_test_summary.json`, `evaluation/v2_sealed_test_v1_baseline.json`, `evaluation/v2_sealed_test_best_winner.json`
+- Versioned Dataset & Card: `evaluation/rag_eval_v3.jsonl`, `evaluation/DATASET_CARD.md`
+- Dev `top_k` (`5/6/8/10`) Comparison: `evaluation/v3_dev_topk_comparison.json`
+- Judge Calibration: `evaluation/judge_calibration_20.jsonl`, `evaluation/judge_calibration_result.json`
+- Sealed Test v3 Results: `evaluation/v3_sealed_test_baseline.json`, `evaluation/v3_sealed_test_winner.json`

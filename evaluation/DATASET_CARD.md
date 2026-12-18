@@ -1,7 +1,7 @@
-# Incantum AI RAG Evaluation Dataset (`v2.0`)
+# Incantum AI RAG Evaluation Dataset (`v3.0`)
 
-- **File:** `evaluation/rag_eval_v2.jsonl`
-- **Version:** `2.0`
+- **File:** `evaluation/rag_eval_v3.jsonl` (supersedes `evaluation/rag_eval_v2.jsonl`, which remains preserved for reproducibility)
+- **Version:** `3.0`
 - **Format:** JSON Lines (`.jsonl`), one schema-validated `EvalDatasetRecord` per line
 - **Source Corpus:** `backend/knowledge/Incantum_AI_Synthetic_RAG_Dataset.pdf` (30 pages, synthetic documents `INC-DOC-001` through `INC-DOC-008`)
 
@@ -9,33 +9,34 @@
 
 | Split | Total | Answerable | Unanswerable | Purpose |
 | --- | ---: | ---: | ---: | --- |
-| `dev` | `50` | `46` | `4` | Migrated from v1 (`rag_eval_dataset.json`); used to compare retrieval modes (`dense`, `hybrid`, `dense_rerank`, `hybrid_rerank`) and tune hyperparameters |
-| `sealed_test` | `20` | `12` | `8` | Newly authored unseen queries + expanded unanswerable guardrail checks; **never used for tuning** and executed once at the end |
-| **Total** | **`70`** | **`58`** | **`12`** | |
+| `dev` | `50` | `46` | `4` | Retrieval mode comparisons (`dense`, `hybrid`, `dense_rerank`, `hybrid_rerank`) and `top_k` (`5`, `6`, `8`, `10`) tuning |
+| `val_v2` | `20` | `12` | `8` | Former v2 `sealed_test` items retired from sealed status after v2 evaluation; retained for historical continuity |
+| `sealed_test_v3` | `24` | `18` | `6` | Newly authored unseen evaluation queries (`>= 20` total, `12` spanning `>= 2` pages including `10` multi-doc synthesis, `8` single-doc, `6` unanswerable); **held strictly unseen until final v3 evaluation** |
+| **Total** | **`94`** | **`76`** | **`18`** | |
 
-## Category Distribution (`sealed_test`)
-- `single_fact`: `7`
-- `single_doc_reasoning`: `2`
-- `multi_doc_synthesis`: `3`
-- `unanswerable`: `8`
+## Category Distribution (`sealed_test_v3`)
+- `multi_doc_synthesis`: `10` (all `10` span `>= 2` distinct PDF pages; `9` span multiple `INC-DOC-xxx` documents)
+- `single_fact`: `4`
+- `single_doc_reasoning`: `4` (`2` span `2` pages within the same document, bringing total multi-page items to `12`)
+- `unanswerable`: `6`
 
 ## Fixed JSONL Schema (`EvalDatasetRecord`)
 ```json
 {
-  "version": "2.0",
-  "id": "sealed-001",
-  "split": "sealed_test",
+  "version": "3.0",
+  "id": "v3-sealed-001",
+  "split": "sealed_test_v3",
   "question": "...",
   "ground_truth_answer": "...",
   "category": "single_fact | single_doc_reasoning | multi_doc_synthesis | unanswerable",
   "difficulty": "easy | medium | hard",
-  "source_doc_ids": ["INC-DOC-001"],
-  "source_pages": [3, 4],
+  "source_doc_ids": ["INC-DOC-001", "INC-DOC-003"],
+  "source_pages": [4, 13],
   "source_file": "Incantum_AI_Synthetic_RAG_Dataset.pdf",
   "answerable": true
 }
 ```
 
 ## Evaluation Protocol
-1. Run tuning and 4-mode comparisons exclusively on `split="dev"`.
-2. Seal `split="sealed_test"` until the winning configuration is locked, then run final v1-baseline vs. best-winner evaluation once.
+1. Run mode comparisons and `top_k` tuning exclusively on `split="dev"`.
+2. Seal `split="sealed_test_v3"` until the final configuration (`RETRIEVER_K=8`, `hybrid_rerank`, calibrated `qwen/qwen3.8-27b` judge) is locked, then execute the final v1-baseline vs. winner evaluation once.

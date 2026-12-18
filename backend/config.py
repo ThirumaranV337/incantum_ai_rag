@@ -23,7 +23,7 @@ class AppSettings(BaseModel):
     chunk_overlap: int = 150
     retrieval_mode: RetrievalMode = "hybrid_rerank"
     candidate_k: int = 30
-    retriever_k: int = 5
+    retriever_k: int = 8
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
     reranker_model: str = DEFAULT_RERANKER_MODEL
     pdf_dir: Path = BASE_DIR / "knowledge"
@@ -62,7 +62,7 @@ def get_settings(
         raise ValueError(f"Unsupported RETRIEVAL_MODE: {raw_retrieval_mode}")
     retrieval_mode: RetrievalMode = raw_retrieval_mode  # type: ignore[assignment]
     candidate_k = int(os.getenv("CANDIDATE_K", "30"))
-    retriever_k = int(os.getenv("RETRIEVER_K", "5"))
+    retriever_k = int(os.getenv("RETRIEVER_K", "8"))
     reranker_model = os.getenv("RERANKER_MODEL", DEFAULT_RERANKER_MODEL).strip() or DEFAULT_RERANKER_MODEL
     rebuild_on_mismatch = os.getenv("REBUILD_ON_MISMATCH", "false").strip().lower() in ("1", "true", "yes")
     rebuild_on_startup = os.getenv("REBUILD_ON_STARTUP", "false").strip().lower() in ("1", "true", "yes")

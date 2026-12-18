@@ -4,11 +4,11 @@ from pydantic import BaseModel, Field
 
 
 class EvalDatasetRecord(BaseModel):
-    """Fixed schema for each line in evaluation/rag_eval_v2.jsonl."""
+    """Fixed schema for each line in evaluation/rag_eval_v2.jsonl and evaluation/rag_eval_v3.jsonl."""
 
     version: str = Field(default="2.0", description="Dataset schema/release version tag")
     id: str = Field(description="Unique question identifier")
-    split: Literal["dev", "sealed_test"] = Field(description="Dataset split")
+    split: Literal["dev", "val_v2", "sealed_test", "sealed_test_v3"] = Field(description="Dataset split")
     question: str = Field(min_length=1, description="Humanized evaluation query")
     ground_truth_answer: str = Field(min_length=1, description="Reference answer grounded in source corpus")
     category: Literal["single_fact", "single_doc_reasoning", "multi_doc_synthesis", "unanswerable"]
@@ -135,11 +135,15 @@ class EvalSummary(BaseModel):
 class EvalReport(BaseModel):
     """Complete evaluation output persisted to JSON."""
 
+    git_commit: str = "unknown"
+    config_hash: str = ""
+    dataset_version: str = "1.0"
     env: str = "dev"
     variant: str | None = None
     retrieval_mode: str = "dense"
     candidate_k: int | None = None
     reranker_model: str | None = None
+    judge_model: str | None = None
     split: str
     collection: str
     vector_db_path: str = ""
