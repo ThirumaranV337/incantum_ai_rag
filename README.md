@@ -9,32 +9,36 @@ Full-stack company Q&A RAG application with a **FastAPI** backend (`backend/`) a
 ```text
 incantum_ai_rag/
 ├── backend/                          # FastAPI RAG API, ChromaDB, SQLite idempotency, Dockerfile
-│   ├── config.py                     # dev/prod AppSettings (APP_ENV, chunker, retrieval_mode, RETRIEVER_K=8, reranker)
+│   ├── logger/logger.py              # Single-line JSON logs to stdout + secret/path/email/phone redaction (redact_text, scrub_pii)
+│   ├── config.py                     # dev/prod AppSettings (APP_ENV, RETRIEVER_K=8, cache, token budget, sampling, alerts)
 │   ├── main.py                       # App lifespan, CORS, request_id logging, /, /ui, /health
-│   ├── database.py                   # SQLite SQLModel engine (dev_idempotency.db / idempotency.db)
+│   ├── database.py                   # SQLite SQLModel engine (idempotency, trace_spans, feedback, answer_cache, online_eval)
 │   ├── check_db.py                   # SQLite table & connectivity check
 │   ├── routes/
-│   │   ├── ask_router.py             # POST /ask/ SSE streaming + idempotency + per-stage spans/tokens
+│   │   ├── auth.py                   # Reusable X-API-Key FastAPI dependency (verify_api_key)
+│   │   ├── rate_limit.py             # Reusable per-API-key slowapi rate limiter & 429 handler
+│   │   ├── ask_router.py             # POST /ask/ SSE streaming + API key auth + rate limit + idempotency + TTL cache + token budget + spans/sampling
+│   │   ├── feedback_router.py        # POST /feedback/ thumbs up/down + negative-feedback sampling linkage
 │   │   ├── sources_router.py         # GET /sources/ & GET /sources/{file_name}
-│   │   └── traces_router.py          # GET /traces/ (JSON) & GET /traces/ui (HTML SQLite trace inspector)
+│   │   └── traces_router.py          # GET /traces/, /traces/ui dashboard, /traces/score-samples, /traces/golden-candidates
 │   ├── model/                        # Pydantic & SQLModel schemas (ask, health, sources, eval, idempotency, trace)
 │   ├── rag_components/
 │   │   ├── data_ingestion.py         # Configurable chunkers (recursive_only, header_only, combined), metadata check, force_rebuild
-│   │   ├── hybrid_reranker.py        # Dense/Hybrid + CrossEncoder reranker + embed/retrieve/rerank timing breakdown
+│   │   ├── hybrid_reranker.py        # Dense/Hybrid + CrossEncoder reranker + timing & score spread stats
 │   │   └── source_utils.py           # Sanitized SourceChunk formatting & pagination helpers
-│   ├── evaluation/evaluate_rag.py    # Provenance-tracked, 4-mode & calibrated-judge (qwen/qwen3.8-27b) evaluator
-│   ├── logger/logger.py              # Single-line JSON logs to stdout + secret/PII redaction
-│   ├── static/                       # Lightweight HTML/CSS SSE chat UI served at GET /ui
+│   ├── evaluation/evaluate_rag.py    # Provenance-tracked, 4-mode, token-budget & calibrated-judge (qwen/qwen3.8-27b) evaluator
+│   ├── logger/logger.py              # Single-line JSON logs to stdout + secret/PII redaction (redact_text, scrub_pii)
+│   ├── static/                       # Lightweight HTML/CSS SSE chat UI with feedback buttons served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
 │   ├── vector_db/                    # Local ChromaDB collections (excluded from Docker context; rebuilt at container startup)
-│   ├── tests/                        # unittest suite (34 tests: API, traces, redaction, eval, ingestion, reranker)
+│   ├── tests/                        # unittest suite (36 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── frontend/                         # Next.js 16.5.0 (App Router) + Tailwind CSS chat UI
 │   ├── src/app/                      # Root layout, globals.css, and page.tsx
-│   ├── src/components/               # ChatInterface.tsx ('use client') with collapsible Sources citations
-│   ├── src/lib/chatApi.ts            # /health, /sources/, and /ask/ SSE ReadableStream parser
-│   ├── tests/chatApi.test.ts         # node:test unit suite (11 tests)
+│   ├── src/components/               # ChatInterface.tsx ('use client') with Sources citations & thumbs up/down feedback
+│   ├── src/lib/chatApi.ts            # /health, /sources/, /feedback/, and /ask/ SSE ReadableStream parser
+│   ├── tests/chatApi.test.ts         # node:test unit suite (12 tests)
 │   ├── Dockerfile
 │   └── package.json
 ├── evaluation/                       # v2.0/v3.0 JSONL datasets, calibration, EVALUATION_REPORT.md, LATENCY_COST_REPORT.md, run JSONs
@@ -42,7 +46,8 @@ incantum_ai_rag/
 ├── docker-compose.yml                # Backend (APP_ENV=prod, RETRIEVER_K=8, vector_db + hf_cache volumes) + frontend orchestration
 ├── specs/                            # API and frontend specifications
 ├── agents/                           # Agent & review guidelines
-├── docs/                             # Reference PDFs and review PDFs
+├── docs/                             # Threat model (threat-model.md), experiment log (experiments.md), and reference PDFs
+├── CONTRIBUTING.md                   # Contributor workflow and mandatory README update rule
 └── Review/                           # Verification reports (review1.md - 2026-12-17_review10.md)
 ```
 
@@ -63,6 +68,7 @@ Create `backend/.env` with secrets:
 
 ```env
 GROQ_API=your_groq_api_key
+API_KEY=your_api_key_for_ask_endpoint
 DATABASE_URL=sqlite:///data/idempotency.db
 ```
 
@@ -76,13 +82,19 @@ Environment presets (`backend/.env.dev` and `backend/.env.prod`) configure `APP_
 - `REBUILD_ON_STARTUP` — `false` by default (including `docker-compose.yml`) so ChromaDB is built from `backend/knowledge/` when missing and verified by saved chunking metadata when present; set `true` to force rebuild
 - `REBUILD_ON_MISMATCH` — `false` by default (strict verification raises on chunking metadata mismatch; set `true` to rebuild automatically on mismatch)
 - `GROQ_BASE_URL` — defaults to `https://api.groq.com/openai/v1` (model: `openai/gpt-oss-120b`)
+- `ANSWER_CACHE_ENABLED` / `ANSWER_CACHE_TTL_SECONDS` — SQLite TTL answer cache (`true`, `3600` seconds default)
+- `CONTEXT_TOKEN_BUDGET` — `cl100k_base` formatted context token budget (`1200` tokens default; `0` = unlimited)
+- `ONLINE_EVAL_SAMPLE_RATE` — fraction of completed requests sampled into `online_eval_samples` (`0.20` default)
+- `ALERT_MAX_ERROR_RATE`, `ALERT_MAX_P95_MS`, `ALERT_MAX_COST_PER_QUERY_USD`, `ALERT_MIN_FEEDBACK_UP_RATIO` — threshold alert rules (`0.10`, `5000.0`, `0.005`, `0.60`)
 - `ALLOWED_ORIGINS` — comma-separated origins for CORS (defaults to `http://localhost:*` and `http://127.0.0.1:*`)
+- `API_KEY` — shared API key required in the `X-API-Key` header for `POST /ask/` and `/traces*` (`401` if missing or invalid)
+- `RATE_LIMIT_ENABLED` / `RATE_LIMIT_ASK` — per-API-key rate limiting on `POST /ask/` via `slowapi` (`true`, `10/minute` default; returns `429 Too Many Requests` when exceeded)
 
-### Frontend (`frontend/.env.local`, optional)
+### Frontend (`frontend/.env.local` & root `.env` for Docker Compose)
 ```env
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
 ```
-*(Defaults to `http://127.0.0.1:8000` if unset.)*
+*(Put `NEXT_PUBLIC_API_BASE_URL` in `frontend/.env.local` for local Next.js dev and in the repo-root `.env` for `docker-compose.yml`; defaults to `http://127.0.0.1:8000` if unset. Docker Compose also reads `backend/.env` and `backend/.env.prod` via `env_file`.)*
 
 ---
 
@@ -131,8 +143,12 @@ docker compose up --build
 - `GET /health` — Returns `{ status, request_id, vectorstore_ready, collection, vector_count }` (`503` if ChromaDB is unavailable).
 - `GET /sources/` — Lists indexed knowledge documents, page coverage, and chunk counts (`503` if ChromaDB is unavailable).
 - `GET /sources/{file_name}` — Returns paginated sanitized chunk excerpts (`page`, `limit`, `offset`) for a source document (`404` if not found).
-- `POST /ask/?question=<text>` — Retrieves hybrid candidates (`30`), reranks with the Cross-Encoder, keeps top `8` chunks (`RETRIEVER_K=8`), streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`), logs JSON stage events to `stdout`, and persists redacted `embed`/`retrieve`/`rerank`/`generate` spans (`TraceSpanRecord`) to SQLite.
-- `GET /traces/` & `GET /traces/ui` — Queries SQLite `trace_spans` (optional `?request_id=` / `?limit=`) with per-stage `p50`/`p95` latencies, token totals, estimated USD cost, and slowest stage (`GET /traces/ui` serves a lightweight HTML trace inspector).
+- `POST /ask/?question=<text>` — Requires `X-API-Key` header (`401` if missing or invalid), enforces `question` `max_length=1000` (`422` if longer), and enforces per-API-key rate limiting (`RATE_LIMIT_ASK`, `10/minute` default, `429 Too Many Requests` + `Retry-After` when exceeded); checks TTL answer cache (`answer_cache`), retrieves hybrid candidates (`30`), reranks with the Cross-Encoder (`RETRIEVER_K=8`), applies `CONTEXT_TOKEN_BUDGET=1200`, streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`), logs JSON stage/alert events to `stdout`, samples traces for online eval, and persists redacted spans (`TraceSpanRecord`) to SQLite.
+- `POST /feedback/` — Records thumbs-up / thumbs-down feedback (`{ request_id, vote, comment? }`) with PII scrubbing and auto-flags downvoted traces in `online_eval_samples`.
+- `GET /traces/` & `GET /traces/ui` — Require `X-API-Key` (`401` if missing or invalid); query SQLite observability KPIs (requests, error rate, end-to-end & per-stage `p50`/`p95`, tokens, USD cost, cache hit rate, retrieval score spread, feedback counts, active threshold alerts, sampled evals, and redacted spans).
+- `POST /traces/score-samples` & `GET /traces/golden-candidates` — Require `X-API-Key` (`401` if missing or invalid); score unjudged `online_eval_samples` via `qwen/qwen3.8-27b` and export PII-scrubbed golden-set candidates.
+
+> **Security Headers & Redaction:** All HTTP responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`, and `redact_text()` masks secrets, host paths, emails, and phone numbers. See `docs/threat-model.md`, `docs/experiments.md`, and `CONTRIBUTING.md`.
 
 ---
 

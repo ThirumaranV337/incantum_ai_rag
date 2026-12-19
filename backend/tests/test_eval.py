@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from evaluation.evaluate_rag import (
+    REFUSAL_PATTERNS as EVAL_REFUSAL_PATTERNS,
     check_thresholds_and_write_summary,
     compute_retrieval_metrics,
     cosine_similarity,
@@ -14,6 +15,7 @@ from evaluation.evaluate_rag import (
     parse_judge_json,
     run_evaluation,
 )
+from evaluation.refusal_patterns import REFUSAL_PATTERNS
 
 
 class TestRagEvaluation(unittest.TestCase):
@@ -47,6 +49,7 @@ class TestRagEvaluation(unittest.TestCase):
         self.assertEqual(miss.mrr, 0.0)
 
     def test_detect_refusal_and_cosine_and_parse_judge(self) -> None:
+        self.assertIs(EVAL_REFUSAL_PATTERNS, REFUSAL_PATTERNS)
         self.assertTrue(detect_refusal("I do not know based on the available company information."))
         self.assertTrue(detect_refusal("I\u2019m sorry, the data does not include that and I can\u2019t answer."))
         self.assertTrue(detect_refusal("The provided context does not specify the annual bonus."))

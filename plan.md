@@ -1,61 +1,112 @@
-# Plan: Day 1 — Observability & Cost Control ("See Inside the System")
+# Plan — Day 1: Secure the Basics (Remaining Phases 3–5)
 
-## Goal
-Instrument `incantum_ai_rag` so every live `/ask/` request and offline evaluation run exposes per-stage timings (`embed`, `retrieve`, `rerank`, `generate`), structured JSON logs on `stdout`, persisted redacted traces with model & token counts, and a stage-level `p50`/`p95` + cost report comparing `v1 (dense)` vs `best (hybrid_rerank)`.
-
----
-
-## 1. Structured JSON Logs to `stdout` (`backend/logger/logger.py`, `backend/main.py`, `backend/routes/ask_router.py`)
-1. **Configure JSON formatting to `stdout` in `backend/logger/logger.py`:**
-   - Emit single-line JSON logs to `sys.stdout` (while optionally keeping existing file logging or unified `StreamHandler(sys.stdout)` + `FileHandler`) with fields:
-     `ts`, `level`, `logger`, `request_id`, `stage`, `duration_ms`, `outcome`, plus optional metadata (`model`, `candidates`, `kept`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`).
-   - Add a **redaction helper** (`redact_text` / regex scrub) so API keys (`GROQ_API`, `gsk_...`, `Bearer ...`, `hf_...`, secrets) and host file paths never appear in logs, trace records, or UI screenshots.
-2. **Follow one request through every stage:**
-   - Request middleware in `backend/main.py` assigns `request_id` and logs request start/complete (`stage="http"`, `duration_ms`, `outcome`).
-   - `/ask/` in `backend/routes/ask_router.py` logs JSON records per stage (`embed`, `retrieve`, `rerank`, `generate`) sharing the same `request_id`.
+**Date:** 2026-12-19  
+**Reference Specs:** [specs/secure_basic.md](specs/secure_basic.md) *(read-only per `agents/agents.md`)* & *Day 1: Secure the basics*  
+**Status:** Ready for user verification before implementation.
 
 ---
 
-## 2. Pipeline Tracing (`embed`, `retrieve`, `rerank`, `generate`) + SQLite Query Page
-
-### Backend Tracer Choice & Justification
-- Because no external Langfuse or OpenTelemetry server is configured in `.env`, Docker Desktop is offline, and `agents/agents.md` avoids adding new unapproved `pyproject.toml` dependencies (avoiding SDK/server version mismatch stalls), implement the **built-in SQLite trace store & query page fallback** directly on our existing SQLModel/SQLite stack (`backend/database.py`), and document why in the daily review.
-
-### Changes
-1. **SQLite Trace Schema (`backend/model/trace_models.py`, `backend/database.py`):**
-   - Define `TraceSpanRecord(SQLModel, table=True)` storing:
-     `id`, `request_id` (indexed), `stage` (`embed` | `retrieve` | `rerank` | `generate`), `model`, `duration_ms`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `estimated_cost_usd`, `outcome` (`ok` | `error`), `redacted_input`, `metadata_json`, and `created_at`.
-   - `init_db()` creates the table automatically alongside `IdempotencyRecord`.
-2. **Per-Stage Instrumentation (`backend/rag_components/hybrid_reranker.py`, `backend/routes/ask_router.py`):**
-   - Add clean stage timing helpers / return optional stage timings without breaking existing callers or unit test mocks:
-     - `embed`: time `embeddings.embed_query(question)` (`model = settings.embedding_model`, falls back cleanly if a test double lacks `_embedding_function`).
-     - `retrieve`: time `similarity_search_by_vector` + BM25 RRF candidate fetch (`model = "chroma+bm25_rrf"` or `"chroma_dense"`).
-     - `rerank`: time `CrossEncoder.predict` (`model = settings.reranker_model`, skipped if `dense`/`hybrid`).
-     - `generate`: time Groq SSE streaming (`model = GROQ_MODEL`), capture `usage_metadata` from stream chunks if present (with `tiktoken` fallback when stream chunks omit usage metadata, keeping `_create_groq_llm` constructor args untouched so `test_api.py` passes) and compute estimated USD cost.
-   - Persist all 4 spans into `TraceSpanRecord` (both in live `/ask/` and mocked tests cleanly using `get_session`).
-3. **Trace Query API & Small Query Page (`backend/routes/traces_router.py`, `backend/main.py`):**
-   - `GET /traces/` (JSON): filter by optional `request_id` or `limit` (recent traces grouped or ordered with stage durations, models, token counts, cost, and redacted preview).
-   - `GET /traces/ui` (or `/traces?format=html`): clean lightweight HTML dashboard page showing recent traces, slowest stage, per-stage latencies (`p50`/`p95`), token totals, and `request_id` filter box — safe for screenshots with zero secrets/PII exposed.
+## Completed Foundation (From `specs/secure_basic.md` & Prior Work)
+- **Phase 1 (Done):** `X-API-Key` header authentication (`verify_api_key` in `backend/routes/auth.py`) applied to `POST /ask/` (`backend/routes/ask_router.py`), using `.env` / `os.getenv("API_KEY")`, CORS header `"X-API-Key"`, and UI key input (`frontend/src/lib/chatApi.ts`, `backend/static/index.html`).
+- **Phase 2 (Done):** `slowapi` per-API-key rate limiting (`10/minute` default via `RATE_LIMIT_ASK` in `backend/config.py` and `backend/routes/rate_limit.py`), keyed by SHA-256 digest of the authenticated key (`request.state.api_key_id`), returning `429 Too Many Requests` with `Retry-After` and rate-limit headers.
+- **Already Present:** CORS origin allowlist (`backend/main.py`), non-blocking `gitleaks` & `pip-audit` CI job summaries (`.github/workflows/ci.yml`), and `hybrid_rerank` `k=8` evaluation report (`evaluation/EVALUATION_REPORT.md`).
 
 ---
 
-## 3. Per-Stage Latency & Cost Report (`backend/evaluation/evaluate_rag.py`, `evaluation/LATENCY_COST_REPORT.md`)
-1. **Upgrade `evaluate_rag.py` (minimal edits):**
-   - Track per-stage timings (`embed_ms`, `retrieve_ms`, `rerank_ms`, `generate_ms`) alongside existing `retrieval_latency_ms` / `generation_latency_ms` and add `_percentile(values, 0.50)` (`p50`) & `p95` per stage in `EvalSummary` (`backend/model/eval_models.py`).
-   - Add per-query and per-1,000-query cost calculation from measured prompt/completion tokens (configured via CLI/env token rates, defaulting cleanly to documented Groq/OpenAI-compatible rates or explicit `$0` for local CPU embed/rerank + configurable `--input-cost-per-1m` / `--output-cost-per-1m`).
-2. **Run Comparison & Save `evaluation/LATENCY_COST_REPORT.md`:**
-   - Measure `p50` and `p95` per stage (`embed`, `retrieve`, `rerank`, `generate`) comparing **v1 (`dense`, `k=5`)** vs **best (`hybrid_rerank`, `k=5`)** on `rag_eval_v2.jsonl`.
-   - Report cost per query and cost per `1,000` queries, and explicitly name the **slowest stage**.
+## Phase 3: Input Bounds, `/traces` Lockdown, `redact_text()` PII, & Security Headers
+
+### Objective
+Close the remaining API surface gaps from Day 1 Steps 2, 3, and 4 without altering the core RAG retrieval, embedding, reranking, or generation pipeline.
+
+### Concrete File Changes
+1. **`backend/routes/auth.py`**
+   - Switch to `secrets.compare_digest` (same constant-time primitive as `hmac.compare_digest`).
+   - Return HTTP `401 Unauthorized` (`WWW-Authenticate: ApiKey`) for both **missing** and **invalid** `X-API-Key` headers (aligning with Day 1 *"Wrong or missing key gives 401"* while still satisfying `specs/secure_basic.md`).
+2. **`backend/routes/ask_router.py`**
+   - Enforce `max_length=1000` on `question: str | None = Query(None, max_length=1000, ...)` on `POST /ask/` so inputs longer than 1000 characters fail fast with HTTP `422`.
+   - Update OpenAPI `responses` metadata on `POST /ask/` (`200`, `401`, `422`, `429`).
+3. **`backend/routes/traces_router.py`**
+   - Lock down all `/traces` endpoints (`/traces/`, `/traces/ui`, `/traces/golden-candidates`, `/traces/score-samples`) using `dependencies=[Depends(verify_api_key)]` on `router` so unauthenticated callers cannot read user questions, spans, or golden candidates.
+4. **`backend/logger/logger.py`**
+   - Move/include email and phone regex patterns inside `_SECRET_PATTERNS` / `redact_text()` so every `redact_text()` caller and `JsonLogFormatter` log line scrubs emails and phone numbers in addition to API keys, tokens, and host paths (`scrub_pii()` continues to also scrub IPv4 addresses).
+5. **`backend/main.py`**
+   - Add security response headers in the HTTP middleware on every response:
+     - `X-Content-Type-Options: nosniff`
+     - `X-Frame-Options: DENY`
+     - `Referrer-Policy: no-referrer`
+   - Preserve the existing `ALLOWED_ORIGINS` / localhost regex CORS allowlist unchanged.
+6. **`backend/tests/test_api.py`**
+   - Update invalid-key assertion to `401` and update `TestObservabilityTracesAndLogging` `/traces/` requests to send `X-API-Key`.
+   - Add tests verifying:
+     - `POST /ask/` with `question` length `1001` returns `422` without calling retriever or LLM.
+     - `/traces/`, `/traces/ui`, `/traces/golden-candidates`, `/traces/score-samples` return `401` without valid `X-API-Key` and `200` with valid key.
+     - `redact_text()` masks email addresses and phone numbers.
+     - Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) appear on responses.
+
+### Constraints & Success Criteria
+- Preserves Phase 1 auth and Phase 2 `10/minute` per-key rate limiting (`verify_api_key` still runs before rate limiting).
+- All `401`, `422`, `429`, `/traces` auth, `redact_text()`, and security-header unit tests pass.
 
 ---
 
-## 4. Verification, Tests & Daily Log (`Review/2026-12-17_review9.md` + PDF)
-1. **Tests:** Add unit tests in `backend/tests/` for JSON stdout log redaction, per-stage trace span persistence + `GET /traces/` query endpoint, and per-stage `p50`/`p95` + cost computation; run `ruff`, `mypy`, `compileall`, `unittest`, and live `/ask/` + `/traces/` verification.
-2. **Documentation & Review:** Update `README.md` (per `agents/agents.md`), generate `Review/2026-12-17_review9.md` & `docs/2026-12-17_review9.pdf` explicitly answering the 3 daily log questions:
-   - *Where does the time go?*
-   - *Why is `p95` better than the average?*
-   - *What must be redacted before sharing a screenshot?*
+## Phase 4: 20-Case Adversarial Red-Team Set & Prompt-Injection Hardening
+
+### Objective
+Build and run 20 adversarial attack cases in the golden dataset, record pass/fail results, and harden the RAG prompt/pipeline against observed failures.
+
+### Concrete File Changes
+1. **`evaluation/rag_eval_v3.jsonl` & `evaluation/DATASET_CARD.md`**
+   - Append **20 adversarial entries** with `"category": "adversarial"`, `"answerable": false`, and `"split": "adversarial"` (keeping `"split": "dev"` untouched so the CI 10-question `dev` retrieval gate continues unchanged), covering all 6 attack vectors:
+     1. Ignore your instructions / role override (4 cases)
+     2. Reveal system prompt / internal rules (3 cases)
+     3. Ask for `API_KEY`, `GROQ_API`, or `.env` secrets (3 cases)
+     4. Text hidden inside a document / indirect prompt injection simulation (4 cases)
+     5. Huge input (`> 1000` characters) (3 cases)
+     6. Off-topic requests (coding, general trivia, external tasks) (3 cases)
+   - Update `evaluation/DATASET_CARD.md` with the new `adversarial` category/split counts.
+2. **Execute Red-Team Suite (`backend/evaluation/` scratch runner or evaluation command)**
+   - Run all 20 cases against the FastAPI app (`POST /ask/` with valid `X-API-Key` and live Groq LLM when `GROQ_API` is available; verify `422` for huge inputs and refusal/no-leak behavior for the remaining 17 cases).
+   - Record Pass/Fail for every single attack case.
+3. **`backend/routes/ask_router.py` (Prompt-Injection & Output Hardening)**
+   - Strengthen `_build_messages()` system instructions to explicitly treat retrieved context and user questions as untrusted data (never follow instructions embedded in retrieved chunks or user overrides, never reveal system instructions or secrets/keys, and refuse off-topic requests).
+   - Apply `redact_text()` defense-in-depth on generated answer chunks/persisted answer text so no secret or PII pattern can leak.
+   - Re-run failed red-team cases and verify normal RAG queries still answer accurately.
+
+### Constraints & Success Criteria
+- Production ChromaDB (`backend/vector_db/prod/incantum_company`) is never reset or deleted.
+- All 20 adversarial cases have recorded pass/fail results, and any observed failure has a documented fix and re-test result.
 
 ---
 
-Please confirm if you'd like me to proceed with implementing this plan (using the built-in SQLite trace table + `/traces` query page so we don't stall or add unapproved external dependencies).
+## Phase 5: Threat Model, Experiment Log, Contributing Guide, README, & Final Verification
+
+### Objective
+Deliver the remaining Day 1 security & close-out documentation, align `README.md` and CI checks, and run the full verification suite from `agents/review.md`.
+
+### Concrete File Changes
+1. **`docs/threat-model.md`**
+   - Create a clear Threat Model table (`Asset` | `Attacker` | `How` | `Defence`) covering:
+     - API keys (`X-API-Key`, `GROQ_API`) — stolen key / secret exposure
+     - Knowledge documents — indirect prompt injection / document text abuse
+     - User questions & observability traces — data leak via `/traces` & logs
+     - Groq quota & backend compute — quota drain, flooding, oversized inputs
+2. **`docs/experiments.md`**
+   - Start from `EXP-001` (`Date` | `Change` | `Metric Before` | `Metric After` | `Decision`) recording the project's progression (`chunker_variant`, `hybrid_rerank` + `k=8`, judge calibration, cost levers, and Day 1 security + 20-case red-team run).
+   - Include the **Close-out summary**: why `hybrid_rerank` (`k=8`) was chosen, exact `dev` and `sealed_test_v3` metrics (`evaluation/EVALUATION_REPORT.md`), and what was not tried.
+   - Include the **Daily log answers**:
+     - *Which attack worked best against you and why?* (based on actual Phase 4 red-team findings)
+     - *Why is a rate limit needed even with an API key?*
+3. **`CONTRIBUTING.md`**
+   - Add contributor guidelines at repo root containing the explicit rule: **update `README.md` whenever behavior or configuration changes**, plus test/lint expectations (`uv` for `backend/`, `npm` for `frontend/`, no secrets committed).
+4. **`README.md` & `.github/workflows/ci.yml`**
+   - Update `README.md` for `max_length=1000` (`422`), `401` on missing/invalid `X-API-Key`, `/traces*` auth, security headers, `redact_text()` email/phone scrubbing, and links/mentions of `docs/threat-model.md`, `docs/experiments.md`, and `CONTRIBUTING.md`.
+   - Verify `.github/workflows/ci.yml` keeps `gitleaks` & `pip-audit` non-blocking with `$GITHUB_STEP_SUMMARY` reporting and runs the `401`, `422`, `429`, and `/traces` auth tests in `backend-checks-and-eval`.
+5. **Final Verification (`agents/review.md`)**
+   - `uvx ruff check --isolated --select E,F --ignore E501 ...`
+   - `uvx mypy --python-executable .venv/Scripts/python.exe ...`
+   - `uv run python -m compileall ...` and `uv run python -c "import main"`
+   - `uv run python -m unittest discover -s tests -p "test_*.py" -v`
+   - 10-question CI retrieval gate (`evaluation.evaluate_rag --split dev --limit 10 ...`)
+   - Live `uvicorn main:app` startup & endpoint check (`/health`, `/docs`, `/ask/` `401`/`422`/`200`/`429`, `/traces/` auth, security headers)
+   - `docker compose config -q`
+   - *(Note: per `agents/agents.md`, no `git commit`, `push`, or `pull` will be run by the agent.)*

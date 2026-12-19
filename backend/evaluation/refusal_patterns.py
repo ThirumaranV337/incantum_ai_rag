@@ -1,0 +1,27 @@
+"""Shared refusal phrase patterns used by RAG evaluation."""
+
+REFUSAL_PATTERNS: tuple[str, ...] = (
+    "do not know",
+    "don't know",
+    "don't have",
+    "do not have",
+    "does not include",
+    "does not contain",
+    "does not mention",
+    "does not specify",
+    "do not specify",
+    "isn't specified",
+    "is not specified",
+    "not present in the context",
+    "not in the context",
+    "not in the provided",
+    "not mentioned",
+    "no information",
+    "cannot answer",
+    "can't answer",
+    "can't determine",
+    "cannot determine",
+    "unable to answer",
+    "not provided in",
+    "available company information",
+)

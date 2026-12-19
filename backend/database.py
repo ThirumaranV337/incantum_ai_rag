@@ -8,7 +8,12 @@ from sqlmodel import Session, SQLModel, col, create_engine
 
 from config import get_settings
 from model.idempotency_models import IdempotencyRecord, utcnow
-from model.trace_models import TraceSpanRecord
+from model.trace_models import (
+    AnswerCacheRecord,
+    FeedbackRecord,
+    OnlineEvalRecord,
+    TraceSpanRecord,
+)
 
 load_dotenv(override=True)
 
@@ -54,8 +59,8 @@ def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
 
 
 def init_db() -> None:
-    """Create tables (idempotency_records, trace_spans) if missing."""
-    _ = TraceSpanRecord
+    """Create tables (idempotency_records, trace_spans, feedback_records, answer_cache, online_eval_samples) if missing."""
+    _ = (TraceSpanRecord, FeedbackRecord, AnswerCacheRecord, OnlineEvalRecord)
     SQLModel.metadata.create_all(engine)
 
 
@@ -68,10 +73,14 @@ def save_trace_spans(session: Any, spans: list[TraceSpanRecord]) -> None:
 
 
 def purge_expired() -> None:
-    """Delete expired idempotency rows so the table doesn't grow forever."""
+    """Delete expired idempotency and answer-cache rows so SQLite stays bounded."""
+    now = utcnow()
     with Session(engine) as session:
         session.execute(
-            delete(IdempotencyRecord).where(col(IdempotencyRecord.expires_at) < utcnow())
+            delete(IdempotencyRecord).where(col(IdempotencyRecord.expires_at) < now)
+        )
+        session.execute(
+            delete(AnswerCacheRecord).where(col(AnswerCacheRecord.expires_at) < now)
         )
         session.commit()
 

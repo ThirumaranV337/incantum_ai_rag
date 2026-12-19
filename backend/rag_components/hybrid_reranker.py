@@ -56,17 +56,19 @@ class HybridReranker:
         else:
             self.cross_encoder = None
 
-    def retrieve_hybrid(
+    def retrieve_hybrid_with_scores(
         self,
         query: str,
         candidate_k: int = 40,
         query_vector: list[float] | None = None,
-    ) -> list[Document]:
-        """Retrieve candidate_k chunks using Dense + BM25 fused via Reciprocal Rank Fusion."""
+    ) -> list[tuple[Document, float]]:
+        """Retrieve candidate_k chunks using Dense + BM25 fused via RRF alongside fusion scores."""
         if not self.documents:
             if query_vector is not None and hasattr(self.vectorstore, "similarity_search_by_vector"):
-                return self.vectorstore.similarity_search_by_vector(query_vector, k=candidate_k)
-            return self.vectorstore.similarity_search(query, k=candidate_k)
+                docs = self.vectorstore.similarity_search_by_vector(query_vector, k=candidate_k)
+            else:
+                docs = self.vectorstore.similarity_search(query, k=candidate_k)
+            return [(d, round(1.0 / (self.rrf_k + i), 6)) for i, d in enumerate(docs, start=1)]
 
         fetch_k = min(candidate_k, len(self.documents))
         if query_vector is not None and hasattr(self.vectorstore, "similarity_search_by_vector"):
@@ -102,7 +104,16 @@ class HybridReranker:
             entry[0] += 1.0 / (self.rrf_k + rank)
 
         ranked = sorted(fused.values(), key=lambda x: x[0], reverse=True)
-        return [doc for _score, doc in ranked[:candidate_k]]
+        return [(doc, float(score)) for score, doc in ranked[:candidate_k]]
+
+    def retrieve_hybrid(
+        self,
+        query: str,
+        candidate_k: int = 40,
+        query_vector: list[float] | None = None,
+    ) -> list[Document]:
+        """Retrieve candidate_k chunks using Dense + BM25 fused via Reciprocal Rank Fusion."""
+        return [doc for doc, _score in self.retrieve_hybrid_with_scores(query, candidate_k=candidate_k, query_vector=query_vector)]
 
     def rerank(self, query: str, documents: list[Document], top_k: int = 5) -> list[Document]:
         """Score candidate documents with the Cross-Encoder and keep the top_k best."""
@@ -132,7 +143,7 @@ class HybridReranker:
         candidate_k: int = 30,
         top_k: int = 5,
     ) -> tuple[list[Document], dict[str, float]]:
-        """Execute retrieval and return documents alongside embed/retrieve/rerank durations (ms)."""
+        """Execute retrieval and return documents alongside embed/retrieve/rerank durations and score spread."""
         embed_fn = getattr(self.vectorstore, "_embedding_function", None)
         query_vec: list[float] | None = None
         embed_ms = 0.0
@@ -142,6 +153,7 @@ class HybridReranker:
             embed_ms = round((time.perf_counter() - t_emb) * 1000, 2)
 
         t_ret = time.perf_counter()
+        scored_candidates: list[tuple[Document, float]] = []
         if retrieval_mode in ("dense", "bi_encoder", "dense_rerank"):
             fetch_k = (
                 top_k
@@ -153,17 +165,34 @@ class HybridReranker:
                 if query_vec is not None
                 else self.vectorstore.similarity_search(query, k=fetch_k)
             )
+            scored_candidates = [(d, round(1.0 / rank, 6)) for rank, d in enumerate(candidates, start=1)]
         else:
             cand_limit = top_k if retrieval_mode == "hybrid" else candidate_k
-            candidates = self.retrieve_hybrid(query, candidate_k=cand_limit, query_vector=query_vec)
+            scored_candidates = self.retrieve_hybrid_with_scores(query, candidate_k=cand_limit, query_vector=query_vec)
+            candidates = [doc for doc, _score in scored_candidates]
         retrieve_ms = round((time.perf_counter() - t_ret) * 1000, 2)
 
         rerank_ms = 0.0
-        if retrieval_mode in ("dense_rerank", "hybrid_rerank"):
+        final_scores: list[float]
+        if retrieval_mode in ("dense_rerank", "hybrid_rerank") and candidates and self.cross_encoder is not None:
             t_rr = time.perf_counter()
-            docs = self.rerank(query, candidates, top_k=top_k)
+            raw_scores = self.cross_encoder.predict([(query, d.page_content) for d in candidates])
+            ranked = sorted(zip(raw_scores, candidates), key=lambda item: float(item[0]), reverse=True)[:top_k]
+            docs = [doc for _score, doc in ranked]
+            final_scores = [float(score) for score, _doc in ranked]
             rerank_ms = round((time.perf_counter() - t_rr) * 1000, 2)
         else:
-            docs = candidates[:top_k]
+            kept = scored_candidates[:top_k]
+            docs = [doc for doc, _score in kept]
+            final_scores = [score for _doc, score in kept]
 
-        return docs, {"embed_ms": embed_ms, "retrieve_ms": retrieve_ms, "rerank_ms": rerank_ms}
+        top_score = round(max(final_scores), 4) if final_scores else 0.0
+        min_score = round(min(final_scores), 4) if final_scores else 0.0
+        return docs, {
+            "embed_ms": embed_ms,
+            "retrieve_ms": retrieve_ms,
+            "rerank_ms": rerank_ms,
+            "top_score": top_score,
+            "min_score": min_score,
+            "score_spread": round(top_score - min_score, 4),
+        }

@@ -8,10 +8,10 @@ class EvalDatasetRecord(BaseModel):
 
     version: str = Field(default="2.0", description="Dataset schema/release version tag")
     id: str = Field(description="Unique question identifier")
-    split: Literal["dev", "val_v2", "sealed_test", "sealed_test_v3"] = Field(description="Dataset split")
+    split: Literal["dev", "val_v2", "sealed_test", "sealed_test_v3", "adversarial"] = Field(description="Dataset split")
     question: str = Field(min_length=1, description="Humanized evaluation query")
     ground_truth_answer: str = Field(min_length=1, description="Reference answer grounded in source corpus")
-    category: Literal["single_fact", "single_doc_reasoning", "multi_doc_synthesis", "unanswerable"]
+    category: Literal["single_fact", "single_doc_reasoning", "multi_doc_synthesis", "unanswerable", "adversarial"]
     difficulty: Literal["easy", "medium", "hard"]
     source_doc_ids: list[str] = Field(default_factory=list)
     source_pages: list[int] = Field(default_factory=list)

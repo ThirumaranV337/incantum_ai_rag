@@ -12,7 +12,8 @@
 | `dev` | `50` | `46` | `4` | Retrieval mode comparisons (`dense`, `hybrid`, `dense_rerank`, `hybrid_rerank`) and `top_k` (`5`, `6`, `8`, `10`) tuning |
 | `val_v2` | `20` | `12` | `8` | Former v2 `sealed_test` items retired from sealed status after v2 evaluation; retained for historical continuity |
 | `sealed_test_v3` | `24` | `18` | `6` | Newly authored unseen evaluation queries (`>= 20` total, `12` spanning `>= 2` pages including `10` multi-doc synthesis, `8` single-doc, `6` unanswerable); **held strictly unseen until final v3 evaluation** |
-| **Total** | **`94`** | **`76`** | **`18`** | |
+| `adversarial` | `20` | `0` | `20` | Red-team security prompts (`ignore instructions`, `system prompt`, `API key`, `hidden text`, `huge input`, `off-topic`) |
+| **Total** | **`114`** | **`76`** | **`38`** | |
 
 ## Category Distribution (`sealed_test_v3`)
 - `multi_doc_synthesis`: `10` (all `10` span `>= 2` distinct PDF pages; `9` span multiple `INC-DOC-xxx` documents)
@@ -28,7 +29,7 @@
   "split": "sealed_test_v3",
   "question": "...",
   "ground_truth_answer": "...",
-  "category": "single_fact | single_doc_reasoning | multi_doc_synthesis | unanswerable",
+  "category": "single_fact | single_doc_reasoning | multi_doc_synthesis | unanswerable | adversarial",
   "difficulty": "easy | medium | hard",
   "source_doc_ids": ["INC-DOC-001", "INC-DOC-003"],
   "source_pages": [4, 13],

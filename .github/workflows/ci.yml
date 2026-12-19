@@ -119,8 +119,22 @@ jobs:
       - name: Build and start Compose stack
         shell: bash
         run: |
+          if [ ! -f .env ]; then
+            printf "NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000\n" > .env
+          fi
           if [ ! -f backend/.env ]; then
-            printf "GROQ_API=ci-smoke-dummy\n" > backend/.env
+            printf '%s\n' \
+              "GROQ_API=ci-smoke-dummy" \
+              "API_KEY=ci-smoke-api-key" \
+              "APP_ENV=prod" \
+              "CHUNKER_VARIANT=combined" \
+              "RETRIEVAL_MODE=hybrid_rerank" \
+              "CANDIDATE_K=30" \
+              "RETRIEVER_K=8" \
+              "RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-12-v2" \
+              "REBUILD_ON_STARTUP=false" \
+              "REBUILD_ON_MISMATCH=false" \
+              "DATABASE_URL=sqlite:////app/data/idempotency.db" > backend/.env
           fi
           docker compose build
           docker compose up -d

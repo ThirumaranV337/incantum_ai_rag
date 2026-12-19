@@ -6,6 +6,8 @@ import {
   fetchHealthStatus,
   getApiBaseUrl,
   streamAskQuestion,
+  submitFeedback,
+  type FeedbackVote,
   type HealthState,
   type SourceChunk,
 } from "@/lib/chatApi";
@@ -18,6 +20,8 @@ interface ChatMessage {
   content: string;
   sources?: SourceChunk[];
   requestId?: string;
+  feedback?: FeedbackVote;
+  feedbackPending?: boolean;
   retryQuestion?: string;
   idempotencyKey?: string;
   isStreaming?: boolean;
@@ -35,6 +39,7 @@ const SAMPLE_QUESTIONS = [
 export default function ChatInterface() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const [apiKey, setApiKey] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [health, setHealth] = useState<HealthState>({
     status: "loading",
@@ -66,6 +71,16 @@ export default function ChatInterface() {
     setHealth(await fetchHealthStatus(API_BASE_URL));
   }
 
+  async function handleFeedback(msgId: string, requestId: string, vote: FeedbackVote) {
+    updateMessage(msgId, (msg) => ({ ...msg, feedbackPending: true }));
+    try {
+      await submitFeedback({ baseUrl: API_BASE_URL, requestId, vote });
+      updateMessage(msgId, (msg) => ({ ...msg, feedback: vote, feedbackPending: false }));
+    } catch {
+      updateMessage(msgId, (msg) => ({ ...msg, feedbackPending: false }));
+    }
+  }
+
   function updateMessage(
     id: string,
     updater: (msg: ChatMessage) => ChatMessage
@@ -87,6 +102,7 @@ export default function ChatInterface() {
         baseUrl: API_BASE_URL,
         question,
         idempotencyKey,
+        apiKey,
         signal: controller.signal,
         onSources: (sources) => {
           updateMessage(assistantId, (msg) => ({
@@ -244,7 +260,16 @@ export default function ChatInterface() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="X-API-Key"
+              aria-label="API Key"
+              autoComplete="off"
+              className="w-36 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            />
             <button
               type="button"
               onClick={() => void handleRefreshHealth()}
@@ -347,11 +372,41 @@ export default function ChatInterface() {
                 )}
 
                 {(msg.requestId || (msg.isError && msg.retryQuestion)) && (
-                  <div className="flex items-center gap-2 px-1">
+                  <div className="flex flex-wrap items-center gap-2 px-1">
                     {msg.requestId && (
                       <span className="font-mono text-[10px] text-slate-400 dark:text-zinc-500">
                         request_id: {msg.requestId}
                       </span>
+                    )}
+                    {msg.requestId && !msg.isStreaming && !msg.isError && (
+                      <div className="flex items-center gap-1" aria-label="Answer feedback">
+                        <button
+                          type="button"
+                          disabled={msg.feedbackPending}
+                          onClick={() => void handleFeedback(msg.id, msg.requestId!, "up")}
+                          aria-label="Thumbs up"
+                          className={`rounded px-1.5 py-0.5 text-[11px] transition ${
+                            msg.feedback === "up"
+                              ? "bg-emerald-600 text-white"
+                              : "bg-slate-200/80 text-slate-600 hover:bg-emerald-100 dark:bg-zinc-800 dark:text-zinc-300"
+                          }`}
+                        >
+                          👍
+                        </button>
+                        <button
+                          type="button"
+                          disabled={msg.feedbackPending}
+                          onClick={() => void handleFeedback(msg.id, msg.requestId!, "down")}
+                          aria-label="Thumbs down"
+                          className={`rounded px-1.5 py-0.5 text-[11px] transition ${
+                            msg.feedback === "down"
+                              ? "bg-red-600 text-white"
+                              : "bg-slate-200/80 text-slate-600 hover:bg-red-100 dark:bg-zinc-800 dark:text-zinc-300"
+                          }`}
+                        >
+                          👎
+                        </button>
+                      </div>
                     )}
                     {msg.isError && msg.retryQuestion && !isStreaming && (
                       <button

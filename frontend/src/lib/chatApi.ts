@@ -51,10 +51,20 @@ export interface ParsedSseFrame {
   };
 }
 
+export type FeedbackVote = "up" | "down";
+
+export interface FeedbackResponse {
+  request_id: string;
+  vote: FeedbackVote;
+  sampled: boolean;
+  status: string;
+}
+
 export interface StreamAskOptions {
   baseUrl?: string;
   question: string;
   idempotencyKey: string;
+  apiKey?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
   onSources?: (sources: SourceChunk[]) => void;
@@ -145,6 +155,7 @@ export async function streamAskQuestion({
   baseUrl = getApiBaseUrl(),
   question,
   idempotencyKey,
+  apiKey,
   signal,
   fetchImpl = fetch,
   onSources,
@@ -153,11 +164,17 @@ export async function streamAskQuestion({
   onError,
 }: StreamAskOptions): Promise<void> {
   const query = new URLSearchParams({ question }).toString();
+  const headers: Record<string, string> = {
+    "Idempotency-Key": idempotencyKey,
+  };
+  const trimmedApiKey = apiKey?.trim();
+  if (trimmedApiKey) {
+    headers["X-API-Key"] = trimmedApiKey;
+  }
+
   const response = await fetchImpl(`${baseUrl}/ask/?${query}`, {
     method: "POST",
-    headers: {
-      "Idempotency-Key": idempotencyKey,
-    },
+    headers,
     signal,
   });
 
@@ -228,4 +245,29 @@ export async function streamAskQuestion({
   if (!sawTerminalEvent) {
     onDone(headerRequestId);
   }
+}
+
+export async function submitFeedback({
+  baseUrl = getApiBaseUrl(),
+  requestId,
+  vote,
+  comment,
+  fetchImpl = fetch,
+}: {
+  baseUrl?: string;
+  requestId: string;
+  vote: FeedbackVote;
+  comment?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<FeedbackResponse> {
+  const res = await fetchImpl(`${baseUrl}/feedback/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request_id: requestId, vote, comment }),
+  });
+  const data = (await res.json()) as FeedbackResponse & { detail?: string };
+  if (!res.ok) {
+    throw new Error(data?.detail || `Feedback failed (${res.status})`);
+  }
+  return data;
 }

@@ -9,17 +9,31 @@ from typing import Any
 
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE), r"\1[REDACTED]"),
-    (re.compile(r"\b(?:gsk|hf|sk-lf|pk-lf|sk)-[A-Za-z0-9_\-]{8,}\b"), "[REDACTED]"),
-    (re.compile(r"((?:GROQ_API|API_KEY|SECRET_KEY|TOKEN|PASSWORD)\s*[=:]\s*)[^\s,;\"']+", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"\b(?:gsk|hf|sk-lf|pk-lf|sk)[_-][A-Za-z0-9_\-]{8,}\b"), "[REDACTED]"),
+    (re.compile(r"((?:GROQ_API|API_KEY|SECRET_KEY|TOKEN|PASSWORD|X-API-Key)\s*[=:]\s*)[^\s,;\"']+", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1[REDACTED]@"),
     (re.compile(r"[A-Za-z]:\\Users\\[^\s\"']+"), "[REDACTED_PATH]"),
+    (re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
+    (re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.\-]?)?(?:\(?\d{3}\)?[\s.\-]?)\d{3}[\s.\-]?\d{4}\b"), "[REDACTED_PHONE]"),
+]
+
+_PII_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "[REDACTED_IP]"),
 ]
 
 
 def redact_text(value: str) -> str:
-    """Scrub API keys, bearer tokens, URL credentials, and host paths before logging or storing."""
+    """Scrub API keys, bearer tokens, URL credentials, host paths, emails, and phones before logging or storing."""
     scrubbed = value
     for pattern, repl in _SECRET_PATTERNS:
+        scrubbed = pattern.sub(repl, scrubbed)
+    return scrubbed
+
+
+def scrub_pii(value: str) -> str:
+    """Remove secrets, host paths, emails, phone numbers, and IPs before online-eval/golden storage."""
+    scrubbed = redact_text(value)
+    for pattern, repl in _PII_PATTERNS:
         scrubbed = pattern.sub(repl, scrubbed)
     return scrubbed
 

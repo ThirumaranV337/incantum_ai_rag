@@ -1,8 +1,8 @@
 from datetime import datetime
 import os
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field as PydField
 from sqlalchemy import Column, DateTime, JSON
 from sqlmodel import Field, SQLModel
 
@@ -70,7 +70,99 @@ class TraceSpanOut(BaseModel):
     estimated_cost_usd: float
     outcome: str
     redacted_input: str | None = None
+    metadata_json: dict[str, Any] | None = None
     created_at: datetime
+
+
+class FeedbackRecord(SQLModel, table=True):
+    """User thumbs-up / thumbs-down feedback linked to a request_id."""
+
+    __tablename__ = "feedback_records"
+
+    id: int | None = Field(default=None, primary_key=True)
+    request_id: str = Field(index=True, max_length=64)
+    vote: str = Field(max_length=8)
+    comment: str | None = Field(default=None, max_length=300)
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+
+
+class FeedbackRequest(BaseModel):
+    request_id: str = PydField(min_length=1, max_length=64)
+    vote: Literal["up", "down"]
+    comment: str | None = PydField(default=None, max_length=300)
+
+
+class FeedbackResponse(BaseModel):
+    request_id: str
+    vote: Literal["up", "down"]
+    sampled: bool = False
+    status: str = "recorded"
+
+
+class AnswerCacheRecord(SQLModel, table=True):
+    """TTL answer cache table avoiding duplicate retrieval rerank and LLM calls."""
+
+    __tablename__ = "answer_cache"
+
+    cache_key: str = Field(primary_key=True, max_length=64)
+    normalized_question: str = Field(max_length=1000)
+    answer: str
+    sources_json: list[dict[str, Any]] = Field(sa_column=Column(JSON))
+    prompt_tokens: int = Field(default=0)
+    completion_tokens: int = Field(default=0)
+    hit_count: int = Field(default=0)
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+    expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+
+
+class OnlineEvalRecord(SQLModel, table=True):
+    """PII-scrubbed sampled trace and feedback record queued for judge scoring."""
+
+    __tablename__ = "online_eval_samples"
+
+    request_id: str = Field(primary_key=True, max_length=64)
+    sample_reason: str = Field(default="rate", max_length=32)
+    scrubbed_question: str = Field(max_length=1000)
+    scrubbed_answer: str = Field(default="")
+    feedback_vote: str | None = Field(default=None, max_length=8)
+    judge_model: str | None = Field(default=None, max_length=128)
+    judge_correctness: int | None = Field(default=None)
+    judge_groundedness: int | None = Field(default=None)
+    judge_relevance: int | None = Field(default=None)
+    judge_reason: str | None = Field(default=None)
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+
+
+class OnlineEvalOut(BaseModel):
+    request_id: str
+    sample_reason: str
+    scrubbed_question: str
+    feedback_vote: str | None = None
+    judge_model: str | None = None
+    judge_correctness: int | None = None
+    judge_groundedness: int | None = None
+    judge_relevance: int | None = None
+    judge_reason: str | None = None
+    created_at: datetime
+
+
+class AlertItem(BaseModel):
+    rule: str
+    severity: Literal["warning", "critical"]
+    message: str
+    value: float
+    threshold: float
 
 
 class StageStats(BaseModel):
@@ -86,5 +178,18 @@ class TraceQueryResponse(BaseModel):
     filter_request_id: str | None = None
     total_spans: int
     slowest_stage: str | None = None
+    end_to_end_p95_ms: float = 0.0
+    total_requests: int = 0
+    error_count: int = 0
+    error_rate: float = 0.0
+    total_tokens: int = 0
+    total_cost_usd: float = 0.0
+    avg_cost_per_query_usd: float = 0.0
+    cache_hits: int = 0
+    cache_hit_rate: float = 0.0
+    retrieval_score_spread: dict[str, float] = PydField(default_factory=dict)
+    feedback_counts: dict[str, int | float] = PydField(default_factory=dict)
+    alerts: list[AlertItem] = PydField(default_factory=list)
+    sampled_evals: list[OnlineEvalOut] = PydField(default_factory=list)
     stage_summary: dict[str, StageStats]
     spans: list[TraceSpanOut]

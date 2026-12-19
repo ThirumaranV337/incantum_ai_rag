@@ -20,6 +20,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
 
 from config import AppEnv, ChunkerVariant, get_settings
+from evaluation.refusal_patterns import REFUSAL_PATTERNS
 from model.eval_models import (
     CategoryMetrics,
     EvalDatasetRecord,
@@ -33,7 +34,13 @@ from model.trace_models import estimate_llm_cost_usd
 from rag_components.data_ingestion import DocumentIngestion
 from rag_components.hybrid_reranker import HybridReranker
 from rag_components.source_utils import extract_sources_from_documents
-from routes.ask_router import DEFAULT_GROQ_BASE_URL, GROQ_MODEL, _build_messages, _format_context
+from routes.ask_router import (
+    DEFAULT_GROQ_BASE_URL,
+    GROQ_MODEL,
+    _build_messages,
+    _format_context,
+    pack_documents_by_budget,
+)
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
@@ -41,32 +48,6 @@ DEFAULT_DATASET_PATH = REPO_ROOT / "evaluation" / "rag_eval_v2.jsonl"
 ALL_VARIANTS: tuple[ChunkerVariant, ...] = ("recursive_only", "header_only", "combined")
 ALL_RETRIEVAL_MODES = ("dense", "hybrid", "dense_rerank", "hybrid_rerank")
 DEFAULT_JUDGE_MODEL = "qwen/qwen3.8-27b"
-
-REFUSAL_PATTERNS = (
-    "do not know",
-    "don't know",
-    "don't have",
-    "do not have",
-    "does not include",
-    "does not contain",
-    "does not mention",
-    "does not specify",
-    "do not specify",
-    "isn't specified",
-    "is not specified",
-    "not present in the context",
-    "not in the context",
-    "not in the provided",
-    "not mentioned",
-    "no information",
-    "cannot answer",
-    "can't answer",
-    "can't determine",
-    "cannot determine",
-    "unable to answer",
-    "not provided in",
-    "available company information",
-)
 
 
 def compute_retrieval_metrics(
@@ -358,6 +339,7 @@ def run_evaluation(
     candidate_k: int = 30,
     reranker_model: str | None = None,
     judge_model: str | None = None,
+    context_token_budget: int = 0,
     vectorstore: Any | None = None,
     embeddings: Any | None = None,
     reranker: HybridReranker | None = None,
@@ -401,6 +383,7 @@ def run_evaluation(
             "mode": mode,
             "use_judge": use_judge,
             "judge_model": resolved_judge_model if use_judge else None,
+            "context_token_budget": context_token_budget,
         },
         sort_keys=True,
     )
@@ -512,7 +495,7 @@ def run_evaluation(
 
         if mode == "full" and answer_llm is not None:
             try:
-                gen_docs = documents[:primary_k]
+                gen_docs = pack_documents_by_budget(documents[:primary_k], context_token_budget)
                 messages = _build_messages(item["question"], gen_docs)
                 t_gen = time.perf_counter()
                 generated_answer, prompt_tokens, completion_tokens, total_tokens = _invoke_with_retry(answer_llm, messages)
@@ -672,6 +655,7 @@ def main() -> None:
     parser.add_argument("--candidate-k", type=int, default=30)
     parser.add_argument("--reranker-model", type=str, default=None)
     parser.add_argument("--judge-model", type=str, default=None, help=f"Separate judge model (default: {DEFAULT_JUDGE_MODEL})")
+    parser.add_argument("--context-token-budget", type=int, default=0, help="Context token budget limit (0 = unlimited)")
     parser.add_argument("--k", type=int, default=None, help="Primary k cutoff (defaults to first value in --ks)")
     parser.add_argument("--ks", type=int, nargs="+", default=[5, 10], help="Cutoffs to report (e.g. --ks 5 10)")
     parser.add_argument("--mode", choices=["retrieval", "full"], default="retrieval")
@@ -844,6 +828,7 @@ def main() -> None:
         candidate_k=args.candidate_k,
         reranker_model=args.reranker_model,
         judge_model=args.judge_model,
+        context_token_budget=args.context_token_budget,
     )
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)

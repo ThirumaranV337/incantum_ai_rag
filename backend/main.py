@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from slowapi.errors import RateLimitExceeded
 
 from config import get_settings
 from database import init_db, purge_expired
@@ -16,6 +17,8 @@ from model.health_models import HealthResponse
 from rag_components.data_ingestion import DocumentIngestion
 from rag_components.hybrid_reranker import HybridReranker
 from routes.ask_router import router as ask_router
+from routes.feedback_router import router as feedback_router
+from routes.rate_limit import limiter, rate_limit_exceeded_handler
 from routes.sources_router import router as sources_router
 from routes.traces_router import router as traces_router
 
@@ -88,6 +91,8 @@ app = FastAPI(
     description="Incantum AI Company RAG API",
     lifespan=lifespan
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
 raw_origins = os.getenv("ALLOWED_ORIGINS", "").strip()
 allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
@@ -96,8 +101,8 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_origin_regex=None if allowed_origins else r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Idempotency-Key", "X-Request-ID"],
-    expose_headers=["X-Request-ID"],
+    allow_headers=["Content-Type", "Idempotency-Key", "X-Request-ID", "X-API-Key"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
 
 
@@ -129,6 +134,9 @@ async def request_id_log_middleware(request: Request, call_next):
 
     duration_ms = (time.perf_counter() - start_time) * 1000
     response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
     log_stage(
         logger,
         request_id=request_id,
@@ -144,6 +152,7 @@ async def request_id_log_middleware(request: Request, call_next):
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(ask_router)
+app.include_router(feedback_router)
 app.include_router(sources_router)
 app.include_router(traces_router)
 

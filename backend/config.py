@@ -32,6 +32,16 @@ class AppSettings(BaseModel):
     database_url: str
     rebuild_on_mismatch: bool = False
     rebuild_on_startup: bool = False
+    answer_cache_enabled: bool = True
+    answer_cache_ttl_seconds: int = 3600
+    context_token_budget: int = 1200
+    online_eval_sample_rate: float = 0.20
+    alert_max_error_rate: float = 0.10
+    alert_max_p95_ms: float = 5000.0
+    alert_max_cost_per_query_usd: float = 0.005
+    alert_min_feedback_up_ratio: float = 0.60
+    rate_limit_enabled: bool = True
+    rate_limit_ask: str = "10/minute"
 
 
 def get_settings(
@@ -66,6 +76,16 @@ def get_settings(
     reranker_model = os.getenv("RERANKER_MODEL", DEFAULT_RERANKER_MODEL).strip() or DEFAULT_RERANKER_MODEL
     rebuild_on_mismatch = os.getenv("REBUILD_ON_MISMATCH", "false").strip().lower() in ("1", "true", "yes")
     rebuild_on_startup = os.getenv("REBUILD_ON_STARTUP", "false").strip().lower() in ("1", "true", "yes")
+    answer_cache_enabled = os.getenv("ANSWER_CACHE_ENABLED", "true").strip().lower() in ("1", "true", "yes")
+    answer_cache_ttl_seconds = max(0, int(os.getenv("ANSWER_CACHE_TTL_SECONDS", "3600")))
+    context_token_budget = max(0, int(os.getenv("CONTEXT_TOKEN_BUDGET", "1200")))
+    online_eval_sample_rate = min(1.0, max(0.0, float(os.getenv("ONLINE_EVAL_SAMPLE_RATE", "0.20"))))
+    alert_max_error_rate = float(os.getenv("ALERT_MAX_ERROR_RATE", "0.10"))
+    alert_max_p95_ms = float(os.getenv("ALERT_MAX_P95_MS", "5000.0"))
+    alert_max_cost_per_query_usd = float(os.getenv("ALERT_MAX_COST_PER_QUERY_USD", "0.005"))
+    alert_min_feedback_up_ratio = float(os.getenv("ALERT_MIN_FEEDBACK_UP_RATIO", "0.60"))
+    rate_limit_enabled = os.getenv("RATE_LIMIT_ENABLED", "true").strip().lower() in ("1", "true", "yes")
+    rate_limit_ask = os.getenv("RATE_LIMIT_ASK", "10/minute").strip() or "10/minute"
 
     raw_db_path = (os.getenv("VECTOR_DB_PATH", "") if vector_db_path is None else str(vector_db_path)).strip()
     if raw_db_path:
@@ -112,4 +132,14 @@ def get_settings(
         database_url=database_url,
         rebuild_on_mismatch=rebuild_on_mismatch,
         rebuild_on_startup=rebuild_on_startup,
+        answer_cache_enabled=answer_cache_enabled,
+        answer_cache_ttl_seconds=answer_cache_ttl_seconds,
+        context_token_budget=context_token_budget,
+        online_eval_sample_rate=online_eval_sample_rate,
+        alert_max_error_rate=alert_max_error_rate,
+        alert_max_p95_ms=alert_max_p95_ms,
+        alert_max_cost_per_query_usd=alert_max_cost_per_query_usd,
+        alert_min_feedback_up_ratio=alert_min_feedback_up_ratio,
+        rate_limit_enabled=rate_limit_enabled,
+        rate_limit_ask=rate_limit_ask,
     )

@@ -8,6 +8,7 @@ import {
   getApiBaseUrl,
   parseSseFrame,
   streamAskQuestion,
+  submitFeedback,
   type SourceChunk,
 } from "../src/lib/chatApi.ts";
 
@@ -229,6 +230,30 @@ describe("streamAskQuestion", () => {
     assert.equal(errorDetail, undefined);
   });
 
+  it("includes X-API-Key header when apiKey is provided", async () => {
+    let seenHeaders: unknown;
+    const fakeFetch: typeof fetch = async (_input, init) => {
+      seenHeaders = init?.headers;
+      return makeSseResponse(['event: done\ndata: {"request_id":"req-auth","status_code":200}\n\n']);
+    };
+
+    await streamAskQuestion({
+      baseUrl: "http://127.0.0.1:8000",
+      question: "What is Incantum AI?",
+      idempotencyKey: "idem-auth",
+      apiKey: "  secret-client-key  ",
+      fetchImpl: fakeFetch,
+      onToken: () => {},
+      onDone: () => {},
+      onError: () => {},
+    });
+
+    assert.deepEqual(seenHeaders, {
+      "Idempotency-Key": "idem-auth",
+      "X-API-Key": "secret-client-key",
+    });
+  });
+
   it("handles HTTP 409 idempotency conflict and preserves X-Request-ID", async () => {
     let errorDetail: string | undefined;
     let errorRequestId: string | undefined;
@@ -329,6 +354,55 @@ describe("streamAskQuestion", () => {
         onError: () => {},
       }),
       { name: "AbortError" }
+    );
+  });
+});
+
+describe("submitFeedback", () => {
+  it("posts thumbs up/down feedback to /feedback/ and handles errors", async () => {
+    const fakeOk: typeof fetch = async (input, init) => {
+      assert.equal(input, "http://127.0.0.1:8000/feedback/");
+      assert.equal(init?.method, "POST");
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        request_id: "req-99",
+        vote: "down",
+        comment: "Missing details",
+      });
+      return new Response(
+        JSON.stringify({
+          request_id: "req-99",
+          vote: "down",
+          sampled: true,
+          status: "recorded",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    };
+
+    const res = await submitFeedback({
+      baseUrl: "http://127.0.0.1:8000",
+      requestId: "req-99",
+      vote: "down",
+      comment: "Missing details",
+      fetchImpl: fakeOk,
+    });
+    assert.equal(res.sampled, true);
+    assert.equal(res.vote, "down");
+
+    const fakeErr: typeof fetch = async () =>
+      new Response(JSON.stringify({ detail: "Invalid request" }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    await assert.rejects(
+      submitFeedback({
+        baseUrl: "http://127.0.0.1:8000",
+        requestId: "req-99",
+        vote: "up",
+        fetchImpl: fakeErr,
+      }),
+      { message: "Invalid request" }
     );
   });
 });

@@ -3,23 +3,14 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      network: host
     image: incantum-ai-rag-backend:latest
     container_name: incantum-backend
     ports:
       - "8000:8000"
     env_file:
       - ./backend/.env
-    environment:
-      APP_ENV: prod
-      CHUNKER_VARIANT: combined
-      RETRIEVAL_MODE: hybrid_rerank
-      CANDIDATE_K: "30"
-      RETRIEVER_K: "8"
-      RERANKER_MODEL: cross-encoder/ms-marco-MiniLM-L-12-v2
-      REBUILD_ON_STARTUP: "false"
-      REBUILD_ON_MISMATCH: "false"
-      DATABASE_URL: sqlite:////app/data/idempotency.db
+      - path: ./backend/.env.prod
+        required: false
     volumes:
       - backend_data:/app/data
       - backend_vector_db:/app/vector_db
@@ -30,9 +21,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-      network: host
       args:
-        NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8000}
     image: incantum-ai-rag-frontend:latest
     container_name: incantum-frontend
     ports:
