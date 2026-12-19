@@ -143,8 +143,8 @@ jobs:
         shell: bash
         run: |
           for i in $(seq 1 36); do
-            if curl -fsS http://127.0.0.1:8000/health | grep -q '"vectorstore_ready":true'; then
-              curl -fsS http://127.0.0.1:3000/ >/dev/null
+            if curl -fsS http://127.0.0.1:8000/health | grep -q '"vectorstore_ready":true' \
+              && curl -fsS http://127.0.0.1:3000/ >/dev/null; then
               echo "Backend /health and frontend / returned OK"
               curl -sS http://127.0.0.1:8000/health
               exit 0
