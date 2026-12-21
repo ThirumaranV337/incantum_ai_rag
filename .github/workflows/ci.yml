@@ -92,6 +92,39 @@ jobs:
       - name: Unit tests
         run: .venv/bin/python -m unittest discover -s tests -v
 
+      - name: Strict prod env validation check (must fail when unset/empty)
+        run: |
+          .venv/bin/python - <<'EOF'
+          import os
+          from unittest.mock import patch
+          from config import REQUIRED_PROD_ENV_VARS, get_settings
+
+          with patch.dict(os.environ, {"APP_ENV": "prod"}, clear=True):
+              try:
+                  get_settings()
+              except ValueError as exc:
+                  msg = str(exc)
+                  for name in REQUIRED_PROD_ENV_VARS:
+                      if name != "APP_ENV":
+                          assert name in msg, f"Expected {name} in error: {msg}"
+              else:
+                  raise AssertionError("APP_ENV=prod succeeded without required env vars")
+
+          valid_prod = {k: "dummy" for k in REQUIRED_PROD_ENV_VARS}
+          valid_prod.update({"APP_ENV": "prod", "CHUNKER_VARIANT": "combined", "RETRIEVAL_MODE": "hybrid_rerank", "CANDIDATE_K": "30", "RETRIEVER_K": "8"})
+          for name in REQUIRED_PROD_ENV_VARS:
+              if name == "APP_ENV":
+                  continue
+              with patch.dict(os.environ, {**valid_prod, name: ""}, clear=True):
+                  try:
+                      get_settings()
+                  except ValueError:
+                      pass
+                  else:
+                      raise AssertionError(f"APP_ENV=prod silently fell back when {name} was empty")
+          print("Strict prod validation verified: fails fast on missing/empty env vars")
+          EOF
+
       - name: 10-question retrieval-only RAG gate (no LLM calls)
         run: |
           .venv/bin/python -m evaluation.evaluate_rag \

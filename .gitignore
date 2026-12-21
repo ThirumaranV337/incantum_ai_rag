@@ -13,8 +13,7 @@ wheels/
 .env
 .env.*
 
-#ignoring the agents
-agents/
+#ignoring specs
 specs/
 
 vector_db/
@@ -25,4 +24,4 @@ Review/
 
 logs/
 git
-docs/
+scratch_ci_db/

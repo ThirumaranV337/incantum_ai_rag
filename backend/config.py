@@ -13,6 +13,31 @@ BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-mpnet-base-v2"
 DEFAULT_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-12-v2"
 
+REQUIRED_PROD_ENV_VARS: tuple[str, ...] = (
+    "APP_ENV",
+    "CHUNKER_VARIANT",
+    "RETRIEVAL_MODE",
+    "CANDIDATE_K",
+    "RETRIEVER_K",
+    "RERANKER_MODEL",
+    "REBUILD_ON_STARTUP",
+    "REBUILD_ON_MISMATCH",
+    "DATABASE_URL",
+    "API_KEY",
+    "GROQ_API",
+)
+
+
+def validate_prod_env(environ: dict[str, str] | None = None) -> None:
+    """Fail fast in production when any required environment variable is missing or empty."""
+    source = os.environ if environ is None else environ
+    missing = [name for name in REQUIRED_PROD_ENV_VARS if not str(source.get(name, "")).strip()]
+    if missing:
+        raise ValueError(
+            "Missing or empty required production environment variable(s): "
+            + ", ".join(missing)
+        )
+
 
 class AppSettings(BaseModel):
     """Runtime settings separated by environment (dev vs prod)."""
@@ -49,8 +74,9 @@ def get_settings(
     chunker_variant: ChunkerVariant | None = None,
     vector_db_path: Path | None = None,
     collection_name: str | None = None,
+    strict_prod: bool | None = None,
 ) -> AppSettings:
-    """Resolve settings from environment variables with safe dev/prod defaults."""
+    """Resolve settings from environment variables with safe dev defaults and strict prod validation."""
     load_dotenv(BASE_DIR / ".env", override=False)
 
     raw_env = (env if env is not None else os.getenv("APP_ENV", "dev")).strip().lower()
@@ -59,6 +85,10 @@ def get_settings(
     env_file = BASE_DIR / f".env.{resolved_env}"
     if env_file.exists():
         load_dotenv(env_file, override=False)
+
+    enforce_strict = (env is None) if strict_prod is None else strict_prod
+    if resolved_env == "prod" and enforce_strict:
+        validate_prod_env()
 
     raw_variant = (chunker_variant if chunker_variant is not None else os.getenv("CHUNKER_VARIANT", "combined")).strip().lower()
     if raw_variant not in ("recursive_only", "header_only", "combined"):

@@ -74,7 +74,7 @@ export default function ChatInterface() {
   async function handleFeedback(msgId: string, requestId: string, vote: FeedbackVote) {
     updateMessage(msgId, (msg) => ({ ...msg, feedbackPending: true }));
     try {
-      await submitFeedback({ baseUrl: API_BASE_URL, requestId, vote });
+      await submitFeedback({ baseUrl: API_BASE_URL, requestId, vote, apiKey });
       updateMessage(msgId, (msg) => ({ ...msg, feedback: vote, feedbackPending: false }));
     } catch {
       updateMessage(msgId, (msg) => ({ ...msg, feedbackPending: false }));

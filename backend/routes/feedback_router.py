@@ -10,8 +10,9 @@ from model.trace_models import (
     OnlineEvalRecord,
     TraceSpanRecord,
 )
+from routes.auth import verify_api_key
 
-router = APIRouter(prefix="/feedback", tags=["feedback"])
+router = APIRouter(prefix="/feedback", tags=["feedback"], dependencies=[Depends(verify_api_key)])
 logger = logging.getLogger(__name__)
 
 

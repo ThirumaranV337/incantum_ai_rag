@@ -141,9 +141,15 @@ export async function fetchHealthStatus(
 
 export async function fetchSources(
   baseUrl: string = getApiBaseUrl(),
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  apiKey?: string
 ): Promise<SourcesListResponse> {
-  const res = await fetchImpl(`${baseUrl}/sources/`);
+  const headers: Record<string, string> = {};
+  const trimmedApiKey = apiKey?.trim();
+  if (trimmedApiKey) {
+    headers["X-API-Key"] = trimmedApiKey;
+  }
+  const res = await fetchImpl(`${baseUrl}/sources/`, { headers });
   const data = (await res.json()) as SourcesListResponse & { detail?: string };
   if (!res.ok) {
     throw new Error(data?.detail || `Failed to load sources (${res.status})`);
@@ -252,17 +258,24 @@ export async function submitFeedback({
   requestId,
   vote,
   comment,
+  apiKey,
   fetchImpl = fetch,
 }: {
   baseUrl?: string;
   requestId: string;
   vote: FeedbackVote;
   comment?: string;
+  apiKey?: string;
   fetchImpl?: typeof fetch;
 }): Promise<FeedbackResponse> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const trimmedApiKey = apiKey?.trim();
+  if (trimmedApiKey) {
+    headers["X-API-Key"] = trimmedApiKey;
+  }
   const res = await fetchImpl(`${baseUrl}/feedback/`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ request_id: requestId, vote, comment }),
   });
   const data = (await res.json()) as FeedbackResponse & { detail?: string };

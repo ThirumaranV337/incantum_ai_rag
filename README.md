@@ -87,7 +87,8 @@ Environment presets (`backend/.env.dev` and `backend/.env.prod`) configure `APP_
 - `ONLINE_EVAL_SAMPLE_RATE` — fraction of completed requests sampled into `online_eval_samples` (`0.20` default)
 - `ALERT_MAX_ERROR_RATE`, `ALERT_MAX_P95_MS`, `ALERT_MAX_COST_PER_QUERY_USD`, `ALERT_MIN_FEEDBACK_UP_RATIO` — threshold alert rules (`0.10`, `5000.0`, `0.005`, `0.60`)
 - `ALLOWED_ORIGINS` — comma-separated origins for CORS (defaults to `http://localhost:*` and `http://127.0.0.1:*`)
-- `API_KEY` — shared API key required in the `X-API-Key` header for `POST /ask/` and `/traces*` (`401` if missing or invalid)
+- `API_KEY` — shared API key required in the `X-API-Key` header for `POST /ask/`, `POST /feedback/`, `/sources*`, and `/traces*` (`401` if missing or invalid)
+- **Strict Production Env Validation (`APP_ENV=prod`):** When `APP_ENV=prod`, `backend/config.py` (`validate_prod_env()`) requires non-empty values for `APP_ENV`, `CHUNKER_VARIANT`, `RETRIEVAL_MODE`, `CANDIDATE_K`, `RETRIEVER_K`, `RERANKER_MODEL`, `REBUILD_ON_STARTUP`, `REBUILD_ON_MISMATCH`, `DATABASE_URL`, `API_KEY`, and `GROQ_API` (failing fast instead of falling back to defaults; also verified in CI). `docker-compose.yml` also requires non-empty `NEXT_PUBLIC_API_BASE_URL` in root `.env`.
 - `RATE_LIMIT_ENABLED` / `RATE_LIMIT_ASK` — per-API-key rate limiting on `POST /ask/` via `slowapi` (`true`, `10/minute` default; returns `429 Too Many Requests` when exceeded)
 
 ### Frontend (`frontend/.env.local` & root `.env` for Docker Compose)
@@ -141,10 +142,10 @@ docker compose up --build
 - `GET /` — Returns `{"message": "Incantum AI RAG API is running"}`.
 - `GET /ui` — Serves the built-in HTML/CSS streaming chat page.
 - `GET /health` — Returns `{ status, request_id, vectorstore_ready, collection, vector_count }` (`503` if ChromaDB is unavailable).
-- `GET /sources/` — Lists indexed knowledge documents, page coverage, and chunk counts (`503` if ChromaDB is unavailable).
-- `GET /sources/{file_name}` — Returns paginated sanitized chunk excerpts (`page`, `limit`, `offset`) for a source document (`404` if not found).
+- `GET /sources/` — Requires `X-API-Key` (`401` if missing or invalid); lists indexed knowledge documents, page coverage, and chunk counts (`503` if ChromaDB is unavailable).
+- `GET /sources/{file_name}` — Requires `X-API-Key` (`401` if missing or invalid); returns paginated sanitized chunk excerpts (`page`, `limit`, `offset`) for a source document (`404` if not found).
 - `POST /ask/?question=<text>` — Requires `X-API-Key` header (`401` if missing or invalid), enforces `question` `max_length=1000` (`422` if longer), and enforces per-API-key rate limiting (`RATE_LIMIT_ASK`, `10/minute` default, `429 Too Many Requests` + `Retry-After` when exceeded); checks TTL answer cache (`answer_cache`), retrieves hybrid candidates (`30`), reranks with the Cross-Encoder (`RETRIEVER_K=8`), applies `CONTEXT_TOKEN_BUDGET=1200`, streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`), logs JSON stage/alert events to `stdout`, samples traces for online eval, and persists redacted spans (`TraceSpanRecord`) to SQLite.
-- `POST /feedback/` — Records thumbs-up / thumbs-down feedback (`{ request_id, vote, comment? }`) with PII scrubbing and auto-flags downvoted traces in `online_eval_samples`.
+- `POST /feedback/` — Requires `X-API-Key` (`401` if missing or invalid); records thumbs-up / thumbs-down feedback (`{ request_id, vote, comment? }`) with PII scrubbing and auto-flags downvoted traces in `online_eval_samples`.
 - `GET /traces/` & `GET /traces/ui` — Require `X-API-Key` (`401` if missing or invalid); query SQLite observability KPIs (requests, error rate, end-to-end & per-stage `p50`/`p95`, tokens, USD cost, cache hit rate, retrieval score spread, feedback counts, active threshold alerts, sampled evals, and redacted spans).
 - `POST /traces/score-samples` & `GET /traces/golden-candidates` — Require `X-API-Key` (`401` if missing or invalid); score unjudged `online_eval_samples` via `qwen/qwen3.8-27b` and export PII-scrubbed golden-set candidates.
 

@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 
 from logger.logger import logging
@@ -9,9 +9,10 @@ from rag_components.source_utils import (
     filter_collection_chunks,
     summarize_collection_sources,
 )
+from routes.auth import verify_api_key
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/sources", tags=["sources"])
+router = APIRouter(prefix="/sources", tags=["sources"], dependencies=[Depends(verify_api_key)])
 
 DEFAULT_COLLECTION_NAME = "incantum_company"
 

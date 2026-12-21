@@ -170,9 +170,14 @@
         upBtn.disabled = true;
         downBtn.disabled = true;
         try {
+          const feedbackHeaders = { "Content-Type": "application/json" };
+          const apiKey = apiKeyInput ? apiKeyInput.value.trim() : "";
+          if (apiKey) {
+            feedbackHeaders["X-API-Key"] = apiKey;
+          }
           const res = await fetch("/feedback/", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: feedbackHeaders,
             body: JSON.stringify({ request_id: requestId, vote }),
           });
           if (res.ok) {

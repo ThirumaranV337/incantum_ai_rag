@@ -98,8 +98,9 @@ describe("chatApi helpers", () => {
 
 describe("fetchSources", () => {
   it("loads indexed source documents from /sources/", async () => {
-    const fakeFetch: typeof fetch = async (input) => {
+    const fakeFetch: typeof fetch = async (input, init) => {
       assert.equal(input, "http://127.0.0.1:8000/sources/");
+      assert.deepEqual(init?.headers, { "X-API-Key": "secret-app-key" });
       return new Response(
         JSON.stringify({
           request_id: "req-src",
@@ -120,7 +121,7 @@ describe("fetchSources", () => {
       );
     };
 
-    const result = await fetchSources("http://127.0.0.1:8000", fakeFetch);
+    const result = await fetchSources("http://127.0.0.1:8000", fakeFetch, "secret-app-key");
     assert.equal(result.total_sources, 1);
     assert.equal(result.total_chunks, 134);
     assert.equal(
@@ -363,6 +364,10 @@ describe("submitFeedback", () => {
     const fakeOk: typeof fetch = async (input, init) => {
       assert.equal(input, "http://127.0.0.1:8000/feedback/");
       assert.equal(init?.method, "POST");
+      assert.deepEqual(init?.headers, {
+        "Content-Type": "application/json",
+        "X-API-Key": "secret-app-key",
+      });
       assert.deepEqual(JSON.parse(String(init?.body)), {
         request_id: "req-99",
         vote: "down",
@@ -384,6 +389,7 @@ describe("submitFeedback", () => {
       requestId: "req-99",
       vote: "down",
       comment: "Missing details",
+      apiKey: "secret-app-key",
       fetchImpl: fakeOk,
     });
     assert.equal(res.sampled, true);
