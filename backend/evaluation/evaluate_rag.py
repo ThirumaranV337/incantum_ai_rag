@@ -39,6 +39,7 @@ from routes.ask_router import (
     GROQ_MODEL,
     _build_messages,
     _format_context,
+    build_openrouter_extra_body,
     pack_documents_by_budget,
 )
 
@@ -265,7 +266,22 @@ def _create_eval_llm(model_name: str = GROQ_MODEL) -> ChatOpenAI:
     if not api_key:
         raise RuntimeError("GROQ_API is not configured in backend/.env or environment")
     base_url = os.getenv("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).strip() or DEFAULT_GROQ_BASE_URL
-    return ChatOpenAI(model=model_name, base_url=base_url, api_key=api_key, streaming=False, temperature=0)  # type: ignore[arg-type]
+    extra_body = build_openrouter_extra_body(
+        base_url,
+        require_parameters=True,
+        reasoning_effort="low" if model_name == DEFAULT_JUDGE_MODEL else None,
+    )
+    kwargs: dict[str, Any] = {
+        "model": model_name,
+        "base_url": base_url,
+        "api_key": api_key,
+        "streaming": False,
+        "temperature": 0,
+    }
+    if extra_body is not None:
+        kwargs["extra_body"] = extra_body
+        kwargs["max_tokens"] = 2500
+    return ChatOpenAI(**kwargs)
 
 
 def _get_git_commit() -> str:

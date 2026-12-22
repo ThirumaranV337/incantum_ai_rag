@@ -45,6 +45,7 @@ router = APIRouter(prefix="/ask", tags=["ask"])
 IDEMPOTENCY_TTL = timedelta(minutes=5)
 DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GROQ_MODEL = "openai/gpt-oss-120b"
+DEFAULT_OPENROUTER_PROVIDER_ORDER: tuple[str, ...] = ("deepinfra", "nebius", "coreweave", "parasail")
 PROMPT_TEMPLATE_VERSION = "v2-hardened"
 
 
@@ -154,8 +155,34 @@ def _build_messages(question: str, documents: list[Any]) -> list[SystemMessage |
     ]
 
 
+def build_openrouter_extra_body(
+    base_url: str,
+    *,
+    require_parameters: bool = True,
+    reasoning_effort: str | None = None,
+) -> dict[str, Any] | None:
+    """Return OpenRouter provider-routing options when base_url targets openrouter.ai."""
+    if "openrouter.ai" not in base_url.lower():
+        return None
+    raw_order = os.getenv("OPENROUTER_PROVIDER_ORDER", "").strip()
+    providers = (
+        [part.strip() for part in raw_order.split(",") if part.strip()]
+        if raw_order
+        else list(DEFAULT_OPENROUTER_PROVIDER_ORDER)
+    )
+    extra: dict[str, Any] = {
+        "provider": {
+            "order": providers,
+            "require_parameters": require_parameters,
+        }
+    }
+    if reasoning_effort:
+        extra["reasoning"] = {"effort": reasoning_effort}
+    return extra
+
+
 def _create_groq_llm(*, streaming: bool = True) -> ChatOpenAI:##creating the chat completions call to open ai model
-    """Instantiate ChatOpenAI configured for Groq's OpenAI-compatible endpoint."""
+    """Instantiate ChatOpenAI configured for Groq or OpenRouter OpenAI-compatible endpoints."""
     api_key = os.getenv("GROQ_API", "").strip()
     if not api_key:
         raise HTTPException(
@@ -164,12 +191,16 @@ def _create_groq_llm(*, streaming: bool = True) -> ChatOpenAI:##creating the cha
         )
 
     base_url = os.getenv("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).strip() or DEFAULT_GROQ_BASE_URL
-    return ChatOpenAI(
-        model=GROQ_MODEL,
-        base_url=base_url,
-        api_key=api_key,  # type: ignore[arg-type]
-        streaming=streaming,
-    )
+    extra_body = build_openrouter_extra_body(base_url, require_parameters=True)
+    kwargs: dict[str, Any] = {
+        "model": GROQ_MODEL,
+        "base_url": base_url,
+        "api_key": api_key,
+        "streaming": streaming,
+    }
+    if extra_body is not None:
+        kwargs["extra_body"] = extra_body
+    return ChatOpenAI(**kwargs)
 
 
 def _extract_chunk_text(chunk: Any) -> str:

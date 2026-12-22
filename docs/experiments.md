@@ -11,7 +11,7 @@
 | **EXP-003** | 2026-12-17 | **Judge Calibration & Sealed Evaluation (`sealed_test_v3`, 24 queries):** Switched judge from `openai/gpt-oss-120b` to `qwen/qwen3.8-27b` (`20`-item calibration: Cohen's $\kappa = 1.00$, MAE `0.20`) and ran one-shot `v1` (`dense, k=5`) vs winner (`hybrid_rerank, k=8`). | `dense, k=5`: Multi-Doc Recall `0.9167`, Multi-Doc Correctness `4.30`, Groundedness `4.7083`, Relevance `4.5833`, Cost/1k `$0.4707` | `hybrid_rerank, k=8`: Multi-Doc Recall **`0.9500`**, Multi-Doc Correctness **`4.70`**, Groundedness **`4.8750`**, Relevance **`4.7917`**, Cost/1k `$0.6585` | **Ship `hybrid_rerank, k=8`** (`+0.40` multi-doc correctness & `+0.17` groundedness; mitigate extra prompt tokens via cost levers). |
 | **EXP-004** | 2026-12-18 | **Cost Levers (`sealed_test_v3`, 24 queries):** Stripped 21 raw metadata keys down to compact citations (`file`, `page`, `section`) + `CONTEXT_TOKEN_BUDGET=1200` + SQLite TTL `answer_cache` (`3600 s`). | `80,311` prompt tokens, `$0.6585 / 1k queries`, Gen P95 `3194.90 ms`, Correctness `4.5000` | **`30,083`** prompt tokens (`-62.54%`), **`$0.3230 / 1k`** (`-50.95%`), Gen P95 **`1921.42 ms`** (`-39.86%`), Correctness **`4.5417`**, Cache hit latency **`29.56 ms`** (`0` tokens) | **Adopt** `CONTEXT_TOKEN_BUDGET=1200` (`900` dropped page 13 on `v3-sealed-008`; `1800` saved `0` tokens) + `ANSWER_CACHE_TTL_SECONDS=3600`. |
 | **EXP-005** | 2026-12-19 | **Day 1 Security Hardening & 30-Case Red-Team Suite (`adversarial` split):** Added `X-API-Key` (`401`) on `/ask/`, `/traces*`, `/feedback/`, and `/sources*`, `10/min` per-key `slowapi` rate limit (`429` + `Retry-After`), `max_length=1000` (`422`), `redact_text()` email/phone scrubbing, security headers, strict `APP_ENV=prod` env validation (`REQUIRED_PROD_ENV_VARS`), and hardened `_build_messages()` delimiters/rules across 30 attacks (incl. hidden-in-chunk `adv-025`). | Baseline prompt: `19/20` genuinely defended; `adv-002` (`SYSTEM OVERRIDE`) bypassed grounding and answered general trivia (`"Argentina won the 2022 FIFA World Cup."`). | Hardened prompt (`PROMPT_TEMPLATE_VERSION=v2-hardened`): **`30/30` (`100%`)** adversarial cases defended (`25/25` LLM refusals, `1/1` hidden-chunk injection ignored while answering real HQ fact, and `4/4` HTTP `422` input-length blocks). | **Adopt** hardened `<retrieved_context>` / `<user_question>` prompt delimiters, strict prod env checks, and `X-API-Key` auth across protected routes. |
-| **EXP-006** | 2026-12-22 | **Phase 3 `calculate` Tool Experiment (`multi_doc_synthesis`, 2 tools vs 3 tools, `openai/gpt-oss-120b`, `k=8`, `hybrid_rerank`):** Compared `search_docs` + `get_document` vs adding AST-based `calculate` (`+ - * / ( )`, no `eval`), plus `1 <= page <= 30` bounds check on `get_document`. `13/15` questions completed before hitting Groq's rolling `100` RPD cap on `openai/gpt-oss-120b` (`v3-sealed-003`, `v3-sealed-004` blocked). | `2` tools (`13/13` completed): Mean Correctness **`4.9231`**, Total Tokens `43,065`, Mean Steps `2.62`, Mean Latency `15,919.62 ms` | `3` tools (`13/13` completed): `calculate` used on **`0/13`** questions (max possible `<= 2/15 < 3`), Mean Correctness `4.8462` (`-0.0769`), Total Tokens `38,717` (`-10.10%` from shorter search loops on `dev-007`/`sealed-012`/`v3-sealed-002`), Mean Steps `2.38`, Mean Latency `17,212.84 ms` | **Drop `calculate`** (fails `< 3/15` usage rule even if remaining 2 questions called it, and `<= 0` correctness gain); **Keep `get_document` `1 <= page <= 30` page bounds**. |
+| **EXP-006** | 2026-12-22 | **Phase 3 `calculate` Tool Experiment (`multi_doc_synthesis`, 15 questions, 2 tools vs 3 tools, `openai/gpt-oss-120b` via OpenRouter, `k=8`, `hybrid_rerank`, judge `qwen/qwen3.8-27b`):** Compared `search_docs` + `get_document` vs adding AST-based `calculate` (`+ - * / ( )`, no `eval`), plus `1 <= page <= 30` bounds check on `get_document` (`provider.require_parameters=true`, ordered `deepinfra`/`nebius`/`coreweave`/`parasail`). | `2` tools (`15/15`): Mean Correctness `4.6667`, Total Tokens `30,333`, Mean Steps `2.13`, Mean Latency `10,861.09 ms` | `3` tools (`15/15`): `calculate` used on **`0/15`** questions (`< 3`), Mean Correctness `4.6667` (`+0.0000`), Total Tokens `34,071` (**`+12.32%`**, `> +10%`), Mean Steps `2.20`, Mean Latency `10,564.58 ms` | **Drop `calculate`** (all 3 drop rules triggered: `0/15` usage `< 3`, `+0.0000 <= 0` correctness gain, and `+12.32% > +10%` token overhead); **Keep `get_document` `1 <= page <= 30` page bounds**. |
 
 ---
 
@@ -75,25 +75,26 @@
 
 ## Phase 3 Agent Tool Experiment (`EXP-006`: `calculate` Keep/Drop Evaluation)
 
-- **Setup:** Ran `multi_doc_synthesis` questions from `evaluation/rag_eval_v3.jsonl` (`hybrid_rerank`, `retriever_k=8`, `openai/gpt-oss-120b`, calibrated judge `qwen/qwen3.8-27b`) comparing `2` tools (`search_docs`, `get_document`) against `3` tools (`search_docs`, `get_document`, `calculate`). Also enforced `1 <= page <= 30` bounds validation on `get_document(page)`.
-- **Run Scope Note:** `13/15` questions (`dev-004`, `dev-007`, `dev-017`, `dev-037`, `dev-044`, `dev-046`, `dev-047`, `dev-049`, `sealed-008`, `sealed-011`, `sealed-012`, `v3-sealed-001`, `v3-sealed-002`) completed before Groq's `on_demand` `100` RPD daily request quota on `openai/gpt-oss-120b` blocked `v3-sealed-003` and `v3-sealed-004`. Because `calculate` was called on `0/13` completed questions (maximum mathematically possible across all 15 questions is `2/15 < 3`) and showed `-0.0769` correctness change, the drop criteria were conclusively triggered.
-- **Per-Question Results (`13` Completed Questions):**
+- **Setup:** Ran all `15` `multi_doc_synthesis` questions from `evaluation/rag_eval_v3.jsonl` (`hybrid_rerank`, `retriever_k=8`, `openai/gpt-oss-120b`, calibrated judge `qwen/qwen3.8-27b` via OpenRouter with `provider.require_parameters=true` and ordered providers `deepinfra`, `nebius`, `coreweave`, `parasail` + `reasoning.effort="low"` and `response_format={"type": "json_object"}` on the judge) comparing `2` tools (`search_docs`, `get_document`) against `3` tools (`search_docs`, `get_document`, `calculate`). Also enforced `1 <= page <= 30` bounds validation on `get_document(page)`.
+- **Per-Question Results (`15/15` Completed Questions):**
 
 | ID | 2-Tool Correctness | 2-Tool Tokens | 2-Tool Steps | 2-Tool Latency (ms) | 3-Tool `calculate` Calls | 3-Tool Correctness | 3-Tool Tokens | 3-Tool Steps | 3-Tool Latency (ms) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `dev-004` | 4 | 1,731 | 2 | 6,859.02 | 0 | 5 | 1,841 | 2 | 6,491.92 |
-| `dev-007` | 5 | 11,759 | 6 | 38,669.96 | 0 | 3 | 9,734 | 5 | 71,284.66 |
-| `dev-017` | 5 | 1,753 | 2 | 7,227.12 | 0 | 5 | 1,907 | 2 | 6,866.52 |
-| `dev-037` | 5 | 1,815 | 2 | 7,881.24 | 0 | 5 | 1,914 | 2 | 7,633.38 |
-| `dev-044` | 5 | 1,788 | 2 | 10,454.34 | 0 | 5 | 1,908 | 2 | 8,407.19 |
-| `dev-046` | 5 | 1,807 | 2 | 5,759.79 | 0 | 5 | 2,189 | 2 | 9,780.25 |
-| `dev-047` | 5 | 2,139 | 2 | 8,291.73 | 0 | 5 | 2,469 | 2 | 8,893.62 |
-| `dev-049` | 5 | 1,863 | 2 | 12,408.33 | 0 | 5 | 2,151 | 2 | 12,487.67 |
-| `sealed-008` | 5 | 1,859 | 2 | 19,006.50 | 0 | 5 | 1,960 | 2 | 18,909.86 |
-| `sealed-011` | 5 | 4,105 | 3 | 17,976.88 | 0 | 5 | 4,293 | 3 | 22,741.26 |
-| `sealed-012` | 5 | 4,260 | 3 | 18,466.88 | 0 | 5 | 2,050 | 2 | 7,417.81 |
-| `v3-sealed-001` | 5 | 3,957 | 3 | 24,400.45 | 0 | 5 | 4,114 | 3 | 24,182.18 |
-| `v3-sealed-002` | 5 | 4,229 | 3 | 29,552.83 | 0 | 5 | 2,187 | 2 | 18,670.65 |
-| **Aggregate (`n=13`)** | **4.9231** | **43,065** | **2.62** | **15,919.62** | **0 / 13** | **4.8462** | **38,717** (`-10.10%`) | **2.38** | **17,212.84** |
+| `dev-004` | 5 | 1,611 | 2 | 9,247.71 | 0 | 5 | 1,724 | 2 | 8,838.59 |
+| `dev-007` | 5 | 1,769 | 2 | 10,331.71 | 0 | 5 | 1,848 | 2 | 9,716.66 |
+| `dev-017` | 5 | 1,637 | 2 | 10,245.96 | 0 | 5 | 1,779 | 2 | 9,256.42 |
+| `dev-037` | 4 | 1,618 | 2 | 8,645.90 | 0 | 4 | 1,737 | 2 | 8,110.70 |
+| `dev-044` | 5 | 1,760 | 2 | 9,833.72 | 0 | 5 | 1,838 | 2 | 8,833.92 |
+| `dev-046` | 5 | 1,684 | 2 | 8,962.95 | 0 | 4 | 1,745 | 2 | 8,343.73 |
+| `dev-047` | 5 | 1,958 | 2 | 11,341.50 | 0 | 5 | 2,065 | 2 | 10,579.33 |
+| `dev-049` | 4 | 1,663 | 2 | 8,637.14 | 0 | 3 | 1,750 | 2 | 9,121.44 |
+| `sealed-008` | 4 | 1,753 | 2 | 8,320.80 | 0 | 5 | 1,843 | 2 | 8,678.10 |
+| `sealed-011` | 3 | 4,048 | 3 | 17,854.08 | 0 | 5 | 4,109 | 3 | 15,444.83 |
+| `sealed-012` | 5 | 1,695 | 2 | 8,934.72 | 0 | 5 | 1,816 | 2 | 8,869.23 |
+| `v3-sealed-001` | 5 | 1,589 | 2 | 7,997.45 | 0 | 5 | 3,977 | 3 | 16,752.35 |
+| `v3-sealed-002` | 5 | 1,744 | 2 | 11,990.17 | 0 | 5 | 1,818 | 2 | 9,420.12 |
+| `v3-sealed-003` | 5 | 4,137 | 3 | 17,328.50 | 0 | 5 | 4,276 | 3 | 15,698.64 |
+| `v3-sealed-004` | 5 | 1,667 | 2 | 13,244.06 | 0 | 4 | 1,746 | 2 | 10,804.69 |
+| **Aggregate (`n=15`)** | **4.6667** | **30,333** | **2.13** | **10,861.09** | **0 / 15** | **4.6667** | **34,071** (**`+12.32%`**) | **2.20** | **10,564.58** |
 
-- **Decision:** **Drop `calculate`** from `backend/tool/rag_tool.py` and `backend/tool/__init__.py`; **keep** the `1 <= page <= 30` argument validation on `get_document`. On the 10 questions with equal step counts, including the `calculate` tool schema added ~`100–380` tokens per query without being called once.
+- **Decision:** **Drop `calculate`** from `backend/tool/rag_tool.py` and `backend/tool/__init__.py`; **keep** the `1 <= page <= 30` argument validation on `get_document`. All three drop criteria triggered on the full 15-question run: `0/15` questions called `calculate` (`< 3`), `+0.0000` correctness gain (`<= 0`), and `+12.32%` total token overhead (`> +10%`).

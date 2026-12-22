@@ -176,7 +176,11 @@ class TestAskAndHealthAPI(unittest.TestCase):
         self._patchers = [
             patch.dict(
                 os.environ,
-                {"GROQ_API": "test-groq-api-key", "API_KEY": "test-app-api-key"},
+                {
+                    "GROQ_API": "test-groq-api-key",
+                    "GROQ_BASE_URL": "https://api.groq.com/openai/v1",
+                    "API_KEY": "test-app-api-key",
+                },
                 clear=False,
             ),
             patch.object(ask_router, "ChatOpenAI", self.mock_chat_cls),
@@ -1336,7 +1340,14 @@ class TestObservabilityTracesAndLogging(unittest.TestCase):
             main.app.state.reranker = None
             main.app.state.settings = test_settings
             with (
-                patch.dict(os.environ, {"API_KEY": "test-app-api-key", "GROQ_API": "test-groq-api-key"}),
+                patch.dict(
+                    os.environ,
+                    {
+                        "API_KEY": "test-app-api-key",
+                        "GROQ_API": "test-groq-api-key",
+                        "GROQ_BASE_URL": "https://api.groq.com/openai/v1",
+                    },
+                ),
                 patch.object(ask_router, "ChatOpenAI", return_value=fake_agent_llm) as chat_cls,
             ):
                 client = TestClient(main.app)
@@ -1376,6 +1387,34 @@ class TestObservabilityTracesAndLogging(unittest.TestCase):
             main.app.state.reranker = orig_rr
             main.app.state.settings = orig_settings
             engine.dispose()
+
+    def test_build_openrouter_extra_body_targets_openrouter_only(self) -> None:
+        self.assertIsNone(ask_router.build_openrouter_extra_body("https://api.groq.com/openai/v1"))
+        default_body = ask_router.build_openrouter_extra_body(
+            "https://openrouter.ai/api/v1",
+            reasoning_effort="low",
+        )
+        self.assertEqual(
+            default_body,
+            {
+                "provider": {
+                    "order": ["deepinfra", "nebius", "coreweave", "parasail"],
+                    "require_parameters": True,
+                },
+                "reasoning": {"effort": "low"},
+            },
+        )
+        with patch.dict(os.environ, {"OPENROUTER_PROVIDER_ORDER": "deepinfra,groq"}):
+            custom_body = ask_router.build_openrouter_extra_body("https://openrouter.ai/api/v1")
+            self.assertEqual(
+                custom_body,
+                {
+                    "provider": {
+                        "order": ["deepinfra", "groq"],
+                        "require_parameters": True,
+                    }
+                },
+            )
 
 
 class _FakeAgentChatModel(BaseChatModel):

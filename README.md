@@ -32,7 +32,7 @@ incantum_ai_rag/
 │   ├── static/                       # Lightweight HTML/CSS SSE chat UI with feedback buttons served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
 │   ├── vector_db/                    # Local ChromaDB collections (excluded from Docker context; rebuilt at container startup)
-│   ├── tests/                        # unittest suite (60 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker, rag_tool, guardrails)
+│   ├── tests/                        # unittest suite (61 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker, rag_tool, guardrails)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── frontend/                         # Next.js 16.5.0 (App Router) + Tailwind CSS chat UI
