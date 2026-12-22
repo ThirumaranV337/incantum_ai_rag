@@ -9,6 +9,7 @@ import {
   parseSseFrame,
   streamAskQuestion,
   submitFeedback,
+  type AgentRunMeta,
   type SourceChunk,
 } from "../src/lib/chatApi.ts";
 
@@ -410,5 +411,47 @@ describe("submitFeedback", () => {
       }),
       { message: "Invalid request" }
     );
+  });
+
+  it("sends agentic=true when enabled and forwards AgentRunMeta on done", async () => {
+    const tokens: string[] = [];
+    let receivedMeta: AgentRunMeta | undefined;
+    let doneRequestId: string | undefined;
+
+    const fakeFetch: typeof fetch = async (input) => {
+      assert.equal(
+        input,
+        "http://127.0.0.1:8000/ask/?question=What+products%3F&agentic=true"
+      );
+      return makeSseResponse([
+        'event: sources\ndata: {"request_id":"ag-1","sources":[{"rank":1,"file_name":"doc.pdf","page":2,"snippet":"Lens"}]}\n\n',
+        'event: token\ndata: {"request_id":"ag-1","content":"Incantum AI offers Lens."}\n\n',
+        'event: done\ndata: {"request_id":"ag-1","status_code":200,"mode":"agentic","tools_used":["search_docs","get_document"],"tokens_used":360,"model_calls":2,"tool_calls":2}\n\n',
+      ]);
+    };
+
+    await streamAskQuestion({
+      baseUrl: "http://127.0.0.1:8000",
+      question: "What products?",
+      agentic: true,
+      idempotencyKey: "idem-ag-1",
+      fetchImpl: fakeFetch,
+      onToken: (t) => tokens.push(t),
+      onDone: (rid, meta) => {
+        doneRequestId = rid;
+        receivedMeta = meta;
+      },
+      onError: () => assert.fail("Unexpected error"),
+    });
+
+    assert.deepEqual(tokens, ["Incantum AI offers Lens."]);
+    assert.equal(doneRequestId, "ag-1");
+    assert.deepEqual(receivedMeta, {
+      mode: "agentic",
+      tools_used: ["search_docs", "get_document"],
+      tokens_used: 360,
+      model_calls: 2,
+      tool_calls: 2,
+    });
   });
 });

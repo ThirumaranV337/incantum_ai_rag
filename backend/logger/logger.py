@@ -7,14 +7,18 @@ import re
 import sys
 from typing import Any
 
+SECRET_PATTERN_SPECS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    ("api_key", re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE), r"\1[REDACTED]"),
+    ("api_key", re.compile(r"\b(?:gsk|hf|sk-lf|pk-lf|sk)[_-][A-Za-z0-9_\-]{8,}\b"), "[REDACTED]"),
+    ("api_key", re.compile(r"((?:GROQ_API|API_KEY|SECRET_KEY|TOKEN|PASSWORD|X-API-Key)\s*[=:]\s*)[^\s,;\"']+", re.IGNORECASE), r"\1[REDACTED]"),
+    ("api_key", re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1[REDACTED]@"),
+    ("host_path", re.compile(r"[A-Za-z]:\\Users\\[^\s\"']+"), "[REDACTED_PATH]"),
+    ("email", re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
+    ("phone", re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.\-]?)?(?:\(?\d{3}\)?[\s.\-]?)\d{3}[\s.\-]?\d{4}\b"), "[REDACTED_PHONE]"),
+)
+
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE), r"\1[REDACTED]"),
-    (re.compile(r"\b(?:gsk|hf|sk-lf|pk-lf|sk)[_-][A-Za-z0-9_\-]{8,}\b"), "[REDACTED]"),
-    (re.compile(r"((?:GROQ_API|API_KEY|SECRET_KEY|TOKEN|PASSWORD|X-API-Key)\s*[=:]\s*)[^\s,;\"']+", re.IGNORECASE), r"\1[REDACTED]"),
-    (re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1[REDACTED]@"),
-    (re.compile(r"[A-Za-z]:\\Users\\[^\s\"']+"), "[REDACTED_PATH]"),
-    (re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
-    (re.compile(r"(?<!\w)(?:\+?\d{1,3}[\s.\-]?)?(?:\(?\d{3}\)?[\s.\-]?)\d{3}[\s.\-]?\d{4}\b"), "[REDACTED_PHONE]"),
+    (pattern, repl) for _category, pattern, repl in SECRET_PATTERN_SPECS
 ]
 
 _PII_PATTERNS: list[tuple[re.Pattern[str], str]] = [

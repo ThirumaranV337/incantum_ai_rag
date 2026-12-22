@@ -21,6 +21,7 @@ from routes.feedback_router import router as feedback_router
 from routes.rate_limit import limiter, rate_limit_exceeded_handler
 from routes.sources_router import router as sources_router
 from routes.traces_router import router as traces_router
+from tool.rag_tool import configure_search_backend
 
 logger = logging.getLogger(__name__)##used to add the cureent file name safely to the logging
 
@@ -69,6 +70,7 @@ async def lifespan(app: FastAPI):
         if settings.retrieval_mode in ("hybrid", "dense_rerank", "hybrid_rerank")
         else None
     )
+    configure_search_backend(vectorstore=vectorstore, reranker=app.state.reranker, settings=settings)
 
     print(
         f"Total vectors stored: "

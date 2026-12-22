@@ -32,6 +32,7 @@ COPY config.py main.py database.py ./
 COPY routes ./routes
 COPY model ./model
 COPY rag_components ./rag_components
+COPY tool ./tool
 COPY logger ./logger
 COPY exception ./exception
 COPY static ./static

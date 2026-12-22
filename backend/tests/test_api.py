@@ -8,6 +8,10 @@ from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from pydantic import PrivateAttr
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 from starlette.requests import Request as StarletteRequest
@@ -1280,6 +1284,128 @@ class TestObservabilityTracesAndLogging(unittest.TestCase):
             main.app.state.reranker = orig_rr
             main.app.state.settings = orig_settings
             engine.dispose()
+
+    def test_ask_agentic_mode_runs_langchain_openai_agent_with_tools(self) -> None:
+        orig_vs = getattr(main.app.state, "vectorstore", None)
+        orig_rr = getattr(main.app.state, "reranker", None)
+        orig_settings = getattr(main.app.state, "settings", None)
+        orig_overrides = dict(main.app.dependency_overrides)
+
+        fake_doc = SimpleNamespace(
+            page_content="Incantum AI offers Lens and Vault.",
+            metadata={"file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf", "page": 1, "Header 1": "Products"},
+        )
+        fake_vs = MagicMock()
+        fake_vs.similarity_search.return_value = [fake_doc]
+        fake_vs._collection.get.return_value = {
+            "documents": ["Page 2 detailed specs."],
+            "metadatas": [
+                {"file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf", "page": 1, "start_index": 0, "Header 1": "Products"}
+            ],
+        }
+        fake_agent_llm = _FakeAgentChatModel(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {"name": "search_docs", "args": {"query": "Incantum AI products"}, "id": "tc_1"},
+                        {"name": "get_document", "args": {"page": 2}, "id": "tc_2"},
+                    ],
+                    usage_metadata={"input_tokens": 120, "output_tokens": 40, "total_tokens": 160},
+                ),
+                AIMessage(
+                    content="Incantum AI offers Lens and Vault (page 2).",
+                    usage_metadata={"input_tokens": 180, "output_tokens": 20, "total_tokens": 200},
+                ),
+            ]
+        )
+        test_settings = get_settings(env="dev", chunker_variant="combined").model_copy(
+            update={"retrieval_mode": "dense", "answer_cache_enabled": False}
+        )
+
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        SQLModel.metadata.create_all(engine)
+
+        def _override_session():
+            with Session(engine) as s:
+                yield s
+
+        try:
+            main.app.dependency_overrides[get_session] = _override_session
+            main.app.state.vectorstore = fake_vs
+            main.app.state.reranker = None
+            main.app.state.settings = test_settings
+            with (
+                patch.dict(os.environ, {"API_KEY": "test-app-api-key", "GROQ_API": "test-groq-api-key"}),
+                patch.object(ask_router, "ChatOpenAI", return_value=fake_agent_llm) as chat_cls,
+            ):
+                client = TestClient(main.app)
+                resp = client.post(
+                    "/ask/",
+                    params={"question": "What products does Incantum AI offer?", "agentic": "true"},
+                    headers={"X-API-Key": "test-app-api-key", "Idempotency-Key": "agentic-1"},
+                )
+
+            self.assertEqual(resp.status_code, 200)
+            chat_cls.assert_called_once_with(
+                model="openai/gpt-oss-120b",
+                base_url="https://api.groq.com/openai/v1",
+                api_key="test-groq-api-key",
+                streaming=False,
+            )
+            fake_vs.similarity_search.assert_called_once_with("Incantum AI products", k=test_settings.retriever_k)
+            fake_vs._collection.get.assert_called_once_with(where={"page": 1}, include=["documents", "metadatas"])
+
+            events = _parse_sse(resp.text)
+            self.assertEqual(events[0][0], "sources")
+            self.assertGreaterEqual(len(events[0][1]["sources"]), 1)
+            self.assertEqual(events[0][1]["sources"][0]["page"], 2)
+            self.assertEqual(events[1][0], "token")
+            self.assertEqual(events[1][1]["content"], "Incantum AI offers Lens and Vault (page 2).")
+            self.assertEqual(events[2][0], "done")
+            done_data = events[2][1]
+            self.assertEqual(done_data["mode"], "agentic")
+            self.assertEqual(done_data["tools_used"], ["search_docs", "get_document"])
+            self.assertEqual(done_data["tokens_used"], 360)
+            self.assertEqual(done_data["model_calls"], 2)
+            self.assertEqual(done_data["tool_calls"], 2)
+        finally:
+            main.app.dependency_overrides.clear()
+            main.app.dependency_overrides.update(orig_overrides)
+            main.app.state.vectorstore = orig_vs
+            main.app.state.reranker = orig_rr
+            main.app.state.settings = orig_settings
+            engine.dispose()
+
+
+class _FakeAgentChatModel(BaseChatModel):
+    """Minimal chat model double for end-to-end /ask/?agentic=true tool-loop tests."""
+
+    _responses: list[AIMessage] = PrivateAttr(default_factory=list)
+    _idx: int = PrivateAttr(default=0)
+
+    def __init__(self, responses: list[AIMessage]) -> None:
+        super().__init__()
+        self._responses = responses
+        self._idx = 0
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: object = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        idx = min(self._idx, len(self._responses) - 1)
+        self._idx += 1
+        return ChatResult(generations=[ChatGeneration(message=self._responses[idx])])
+
+    def bind_tools(self, tools: object, **kwargs: object) -> "_FakeAgentChatModel":
+        return self
+
+    @property
+    def _llm_type(self) -> str:
+        return "fake-agent-api-model"
 
 
 if __name__ == "__main__":

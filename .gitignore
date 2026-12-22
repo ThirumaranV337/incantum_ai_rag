@@ -23,5 +23,12 @@ data/
 Review/
 
 logs/
+*.log
+agentic_logs/
+
+# Plan files
+plan.md
+plans/
+*.plan.md
 git
 scratch_ci_db/

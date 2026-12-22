@@ -17,7 +17,7 @@ incantum_ai_rag/
 │   ├── routes/
 │   │   ├── auth.py                   # Reusable X-API-Key FastAPI dependency (verify_api_key)
 │   │   ├── rate_limit.py             # Reusable per-API-key slowapi rate limiter & 429 handler
-│   │   ├── ask_router.py             # POST /ask/ SSE streaming + API key auth + rate limit + idempotency + TTL cache + token budget + spans/sampling
+│   │   ├── ask_router.py             # POST /ask/ SSE streaming (Standard & agentic=true LangChain ChatOpenAI agent) + API key auth + rate limit + idempotency + TTL cache + spans/sampling
 │   │   ├── feedback_router.py        # POST /feedback/ thumbs up/down + negative-feedback sampling linkage
 │   │   ├── sources_router.py         # GET /sources/ & GET /sources/{file_name}
 │   │   └── traces_router.py          # GET /traces/, /traces/ui dashboard, /traces/score-samples, /traces/golden-candidates
@@ -26,19 +26,20 @@ incantum_ai_rag/
 │   │   ├── data_ingestion.py         # Configurable chunkers (recursive_only, header_only, combined), metadata check, force_rebuild
 │   │   ├── hybrid_reranker.py        # Dense/Hybrid + CrossEncoder reranker + timing & score spread stats
 │   │   └── source_utils.py           # Sanitized SourceChunk formatting & pagination helpers
+│   ├── tool/                         # LangChain tools (search_docs, get_document) & built-in/custom agent guardrails (guardrails.py)
 │   ├── evaluation/evaluate_rag.py    # Provenance-tracked, 4-mode, token-budget & calibrated-judge (qwen/qwen3.8-27b) evaluator
 │   ├── logger/logger.py              # Single-line JSON logs to stdout + secret/PII redaction (redact_text, scrub_pii)
 │   ├── static/                       # Lightweight HTML/CSS SSE chat UI with feedback buttons served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
 │   ├── vector_db/                    # Local ChromaDB collections (excluded from Docker context; rebuilt at container startup)
-│   ├── tests/                        # unittest suite (36 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker)
+│   ├── tests/                        # unittest suite (60 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker, rag_tool, guardrails)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── frontend/                         # Next.js 16.5.0 (App Router) + Tailwind CSS chat UI
 │   ├── src/app/                      # Root layout, globals.css, and page.tsx
-│   ├── src/components/               # ChatInterface.tsx ('use client') with Sources citations & thumbs up/down feedback
+│   ├── src/components/               # ChatInterface.tsx ('use client') with Agentic RAG mode toggle, Sources citations & thumbs up/down feedback
 │   ├── src/lib/chatApi.ts            # /health, /sources/, /feedback/, and /ask/ SSE ReadableStream parser
-│   ├── tests/chatApi.test.ts         # node:test unit suite (12 tests)
+│   ├── tests/chatApi.test.ts         # node:test unit suite (14 tests)
 │   ├── Dockerfile
 │   └── package.json
 ├── evaluation/                       # v2.0/v3.0 JSONL datasets, calibration, EVALUATION_REPORT.md, LATENCY_COST_REPORT.md, run JSONs

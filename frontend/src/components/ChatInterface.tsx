@@ -7,6 +7,7 @@ import {
   getApiBaseUrl,
   streamAskQuestion,
   submitFeedback,
+  type AgentRunMeta,
   type FeedbackVote,
   type HealthState,
   type SourceChunk,
@@ -19,10 +20,12 @@ interface ChatMessage {
   role: MessageRole;
   content: string;
   sources?: SourceChunk[];
+  agentMeta?: AgentRunMeta;
   requestId?: string;
   feedback?: FeedbackVote;
   feedbackPending?: boolean;
   retryQuestion?: string;
+  retryAgentic?: boolean;
   idempotencyKey?: string;
   isStreaming?: boolean;
   isError?: boolean;
@@ -40,6 +43,7 @@ export default function ChatInterface() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [agenticRag, setAgenticRag] = useState(true);
   const [isStreaming, setIsStreaming] = useState(false);
   const [health, setHealth] = useState<HealthState>({
     status: "loading",
@@ -91,7 +95,8 @@ export default function ChatInterface() {
   async function streamAnswer(
     assistantId: string,
     question: string,
-    idempotencyKey: string
+    idempotencyKey: string,
+    useAgentic: boolean
   ) {
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -101,6 +106,7 @@ export default function ChatInterface() {
       await streamAskQuestion({
         baseUrl: API_BASE_URL,
         question,
+        agentic: useAgentic,
         idempotencyKey,
         apiKey,
         signal: controller.signal,
@@ -116,11 +122,12 @@ export default function ChatInterface() {
             content: msg.content + chunk,
           }));
         },
-        onDone: (requestId) => {
+        onDone: (requestId, meta) => {
           updateMessage(assistantId, (msg) => ({
             ...msg,
             content: msg.content || "No answer returned.",
             requestId: requestId ?? msg.requestId,
+            agentMeta: meta ?? msg.agentMeta,
             isStreaming: false,
             isError: false,
           }));
@@ -172,6 +179,7 @@ export default function ChatInterface() {
       return;
     }
 
+    const currentAgentic = agenticRag;
     const idempotencyKey = createId();
     const userMsg: ChatMessage = {
       id: createId(),
@@ -184,6 +192,7 @@ export default function ChatInterface() {
       role: "assistant",
       content: "",
       retryQuestion: trimmed,
+      retryAgentic: currentAgentic,
       idempotencyKey,
       isStreaming: true,
       isError: false,
@@ -195,7 +204,7 @@ export default function ChatInterface() {
       textareaRef.current.style.height = "auto";
     }
 
-    await streamAnswer(assistantId, trimmed, idempotencyKey);
+    await streamAnswer(assistantId, trimmed, idempotencyKey, currentAgentic);
   }
 
   async function handleRetry(msg: ChatMessage) {
@@ -207,12 +216,18 @@ export default function ChatInterface() {
       ...current,
       content: "",
       sources: undefined,
+      agentMeta: undefined,
       requestId: undefined,
       isStreaming: true,
       isError: false,
     }));
 
-    await streamAnswer(msg.id, msg.retryQuestion, msg.idempotencyKey);
+    await streamAnswer(
+      msg.id,
+      msg.retryQuestion,
+      msg.idempotencyKey,
+      msg.retryAgentic ?? agenticRag
+    );
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -256,11 +271,26 @@ export default function ChatInterface() {
               Incantum AI Assistant
             </h1>
             <p className="text-xs text-slate-500 dark:text-zinc-400">
-              Grounded company Q&amp;A with live SSE streaming
+              {agenticRag
+                ? "Agentic RAG (LangChain ChatOpenAI + tools)"
+                : "Grounded company Q&A with live SSE streaming"}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAgenticRag((prev) => !prev)}
+              aria-pressed={agenticRag}
+              title="Toggle Agentic RAG mode (uses LangChain ChatOpenAI agent with search_docs and get_document tools)"
+              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                agenticRag
+                  ? "border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+              }`}
+            >
+              Agentic RAG: {agenticRag ? "On" : "Off"}
+            </button>
             <input
               type="password"
               value={apiKey}
@@ -371,8 +401,19 @@ export default function ChatInterface() {
                   </details>
                 )}
 
-                {(msg.requestId || (msg.isError && msg.retryQuestion)) && (
+                {(msg.requestId || msg.agentMeta || (msg.isError && msg.retryQuestion)) && (
                   <div className="flex flex-wrap items-center gap-2 px-1">
+                    {msg.agentMeta?.mode === "agentic" && (
+                      <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                        Agentic RAG
+                        {msg.agentMeta.tools_used && msg.agentMeta.tools_used.length > 0
+                          ? ` · ${msg.agentMeta.tools_used.join(", ")}`
+                          : ""}
+                        {typeof msg.agentMeta.tokens_used === "number"
+                          ? ` · ${msg.agentMeta.tokens_used} tokens`
+                          : ""}
+                      </span>
+                    )}
                     {msg.requestId && (
                       <span className="font-mono text-[10px] text-slate-400 dark:text-zinc-500">
                         request_id: {msg.requestId}

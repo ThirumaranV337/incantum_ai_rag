@@ -81,13 +81,13 @@ jobs:
           key: ${{ runner.os }}-hf-${{ steps.hf_models.outputs.models }}-v1
 
       - name: Lint (ruff 0.17.7)
-        run: uvx ruff==0.17.7 check --isolated --select E,F --ignore E501 config.py main.py database.py routes model rag_components logger exception evaluation tests
+        run: uvx ruff==0.17.7 check --isolated --select E,F --ignore E501 config.py main.py database.py routes model rag_components tool logger exception evaluation tests
 
       - name: Typecheck (mypy 2.5.0)
-        run: uvx mypy==2.5.0 --python-executable .venv/bin/python --explicit-package-bases --ignore-missing-imports config.py main.py database.py routes model rag_components logger exception evaluation
+        run: uvx mypy==2.5.0 --python-executable .venv/bin/python --explicit-package-bases --ignore-missing-imports config.py main.py database.py routes model rag_components tool logger exception evaluation
 
       - name: Bytecode compile check
-        run: .venv/bin/python -m compileall config.py main.py database.py routes model rag_components logger exception evaluation tests
+        run: .venv/bin/python -m compileall config.py main.py database.py routes model rag_components tool logger exception evaluation tests
 
       - name: Unit tests
         run: .venv/bin/python -m unittest discover -s tests -v

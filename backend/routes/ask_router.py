@@ -18,9 +18,10 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col
 import tiktoken
 
+from config import get_settings
 from database import get_session, save_trace_spans
 from logger.logger import log_stage, logging, redact_text, scrub_pii
-from model.ask_router_models import SSEDoneEvent, SSEErrorEvent, SSESourcesEvent, SSETokenEvent, SourceChunk, replay
+from model.ask_router_models import AgentReplay, SSEDoneEvent, SSEErrorEvent, SSESourcesEvent, SSETokenEvent, SourceChunk, replay
 from model.idempotency_models import IdempotencyRecord, utcnow
 from model.trace_models import (
     AnswerCacheRecord,
@@ -33,6 +34,8 @@ from rag_components.source_utils import extract_sources_from_documents
 from routes.auth import verify_api_key
 from routes.rate_limit import get_ask_rate_limit, is_ask_rate_limit_exempt, limiter
 from routes.traces_router import check_and_log_alerts
+from tool.guardrails import READ_ONLY_RAG_TOOLS, run_guarded_agent
+from tool.rag_tool import configure_search_backend
 
 load_dotenv(override=True)
 
@@ -99,10 +102,11 @@ def pack_documents_by_budget(documents: list[Any], token_budget: int) -> list[An
     return packed
 
 
-def _build_answer_cache_key(normalized_question: str, settings: Any) -> str:
+def _build_answer_cache_key(normalized_question: str, settings: Any, *, agentic: bool = False) -> str:
     payload = "|".join(
         [
             normalized_question.lower(),
+            "agentic" if agentic else "rag",
             PROMPT_TEMPLATE_VERSION,
             str(getattr(settings, "env", "dev")),
             str(getattr(settings, "collection_name", "incantum_company")),
@@ -150,8 +154,8 @@ def _build_messages(question: str, documents: list[Any]) -> list[SystemMessage |
     ]
 
 
-def _create_groq_llm() -> ChatOpenAI:##creating the chat completions call to open ai model
-    """Instantiate streaming ChatOpenAI configured for Groq's OpenAI-compatible endpoint."""
+def _create_groq_llm(*, streaming: bool = True) -> ChatOpenAI:##creating the chat completions call to open ai model
+    """Instantiate ChatOpenAI configured for Groq's OpenAI-compatible endpoint."""
     api_key = os.getenv("GROQ_API", "").strip()
     if not api_key:
         raise HTTPException(
@@ -164,7 +168,7 @@ def _create_groq_llm() -> ChatOpenAI:##creating the chat completions call to ope
         model=GROQ_MODEL,
         base_url=base_url,
         api_key=api_key,  # type: ignore[arg-type]
-        streaming=True,
+        streaming=streaming,
     )
 
 
@@ -188,7 +192,7 @@ def _extract_chunk_text(chunk: Any) -> str:
 
 def _format_sse(event: str, payload: BaseModel) -> str:##formating the data inot the server sent event 
     """Serialize an event name and Pydantic payload as an SSE frame."""
-    return f"event: {event}\ndata: {payload.model_dump_json()}\n\n"
+    return f"event: {event}\ndata: {payload.model_dump_json(exclude_none=(event == 'done'))}\n\n"
 
 
 def _sse_headers(request_id: str) -> dict[str, str]:
@@ -205,7 +209,18 @@ async def _replay_stream(cached: replay) -> AsyncIterator[str]:
         yield _format_sse("sources", SSESourcesEvent(request_id=cached.request_id, sources=cached.sources))
     if cached.answer:
         yield _format_sse("token", SSETokenEvent(request_id=cached.request_id, content=cached.answer))
-    yield _format_sse("done", SSEDoneEvent(request_id=cached.request_id, status_code=cached.status_code))
+    yield _format_sse(
+        "done",
+        SSEDoneEvent(
+            request_id=cached.request_id,
+            status_code=cached.status_code,
+            mode=getattr(cached, "mode", None),
+            tools_used=getattr(cached, "tools_used", None),
+            tokens_used=getattr(cached, "tokens_used", None),
+            model_calls=getattr(cached, "model_calls", None),
+            tool_calls=getattr(cached, "tool_calls", None),
+        ),
+    )
 
 
 def claim_key(session: Session, key: str, request_hash: str) -> bool:
@@ -267,6 +282,7 @@ def release_key(session: Session, key: str) -> None:
 async def ask_question(
     request: Request,
     question: str | None = Query(None, max_length=1000, description="Ask any question about our company"),
+    agentic: bool = Query(False, description="Use guarded LangChain ChatOpenAI agent with RAG tools"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     session: Session = Depends(get_session),
 ) -> StreamingResponse:
@@ -321,7 +337,7 @@ async def ask_question(
     redacted_q = redact_text(normalized_question)[:120]
     cache_enabled = bool(getattr(settings, "answer_cache_enabled", False))
     cache_ttl = int(getattr(settings, "answer_cache_ttl_seconds", 0))
-    cache_key = _build_answer_cache_key(normalized_question, settings)
+    cache_key = _build_answer_cache_key(normalized_question, settings, agentic=agentic)
     now = utcnow()
     if cache_enabled and cache_ttl > 0 and hasattr(session, "get"):
         t_cache = time.perf_counter()
@@ -334,11 +350,21 @@ async def ask_question(
                 cached_row.hit_count += 1
                 session.add(cached_row)
                 cached_sources = [SourceChunk(**s) for s in (cached_row.sources_json or [])]
-                result = replay(
-                    request_id=request_id,
-                    status_code=status.HTTP_200_OK,
-                    answer=cached_row.answer,
-                    sources=cached_sources,
+                result: replay = (
+                    AgentReplay(
+                        request_id=request_id,
+                        status_code=status.HTTP_200_OK,
+                        answer=cached_row.answer,
+                        sources=cached_sources,
+                        mode="agentic",
+                    )
+                    if agentic
+                    else replay(
+                        request_id=request_id,
+                        status_code=status.HTTP_200_OK,
+                        answer=cached_row.answer,
+                        sources=cached_sources,
+                    )
                 )
                 if clean_key is not None:
                     complete_key(session, clean_key, result)
@@ -370,8 +396,202 @@ async def ask_question(
                     headers=_sse_headers(request_id),
                 )
 
-    # ---- 2. Retrieve context and initialize Groq LLM ----
-    logger.info("request_id=%s processing /ask/ question_len=%d", request_id, len(question))
+    # ---- 2. Retrieve context (or run guarded LangChain agentic RAG) and initialize Groq LLM ----
+    logger.info("request_id=%s processing /ask/ question_len=%d agentic=%s", request_id, len(question), agentic)
+    if agentic:
+        try:
+            vectorstore = getattr(request.app.state, "vectorstore", None)
+            if vectorstore is None:
+                raise HTTPException(status_code=500, detail="Vectorstore not initialized")
+            reranker = getattr(request.app.state, "reranker", None)
+            configure_search_backend(
+                vectorstore=vectorstore,
+                reranker=reranker,
+                settings=settings or get_settings(),
+            )
+            agent_llm = _create_groq_llm(streaming=False)
+        except HTTPException:
+            if clean_key is not None:
+                try:
+                    release_key(session, clean_key)
+                except Exception:
+                    logger.exception("request_id=%s failed to release idempotency key", request_id)
+            raise
+
+        async def agent_event_stream() -> AsyncIterator[str]:
+            completed = False
+            released = False
+            t_agent = time.perf_counter()
+            try:
+                agent_res = await run_in_threadpool(
+                    run_guarded_agent,
+                    question,
+                    model=agent_llm,
+                    tools=READ_ONLY_RAG_TOOLS,
+                    request_id=request_id,
+                )
+                agent_ms = round((time.perf_counter() - t_agent) * 1000, 2)
+                agent_sources = agent_res.sources
+                answer_text = agent_res.answer
+                prompt_tokens = agent_res.input_tokens
+                completion_tokens = agent_res.output_tokens
+                total_tokens = agent_res.tokens_used
+                est_cost = estimate_llm_cost_usd(GROQ_MODEL, prompt_tokens, completion_tokens)
+
+                yield _format_sse("sources", SSESourcesEvent(request_id=request_id, sources=agent_sources))
+                if answer_text:
+                    yield _format_sse("token", SSETokenEvent(request_id=request_id, content=answer_text))
+
+                agent_replay = AgentReplay(
+                    request_id=request_id,
+                    status_code=status.HTTP_200_OK,
+                    answer=answer_text,
+                    sources=agent_sources,
+                    mode="agentic",
+                    tools_used=agent_res.tools_used,
+                    tokens_used=total_tokens,
+                    model_calls=agent_res.model_calls,
+                    tool_calls=agent_res.tool_calls,
+                )
+                if clean_key is not None:
+                    complete_key(session, clean_key, agent_replay)
+
+                agent_spans = [
+                    TraceSpanRecord(
+                        request_id=request_id,
+                        stage="agent",
+                        model=GROQ_MODEL,
+                        duration_ms=agent_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
+                        estimated_cost_usd=est_cost,
+                        outcome="ok",
+                        redacted_input=redacted_q,
+                        metadata_json={
+                            "mode": "agentic",
+                            "tools_used": agent_res.tools_used,
+                            "model_calls": agent_res.model_calls,
+                            "tool_calls": agent_res.tool_calls,
+                            "token_budget_exceeded": agent_res.token_budget_exceeded,
+                            "answer_preview": scrub_pii(answer_text)[:300],
+                        },
+                    )
+                ]
+                try:
+                    save_trace_spans(session, agent_spans)
+                    if cache_enabled and cache_ttl > 0 and answer_text and hasattr(session, "merge"):
+                        session.merge(
+                            AnswerCacheRecord(
+                                cache_key=cache_key,
+                                normalized_question=scrub_pii(normalized_question)[:1000],
+                                answer=answer_text,
+                                sources_json=[s.model_dump() for s in agent_sources],
+                                prompt_tokens=prompt_tokens,
+                                completion_tokens=completion_tokens,
+                                created_at=utcnow(),
+                                expires_at=utcnow() + timedelta(seconds=cache_ttl),
+                            )
+                        )
+                        session.commit()
+                    sample_rate = float(getattr(settings, "online_eval_sample_rate", 0.0))
+                    if answer_text and hasattr(session, "merge") and _should_sample_trace(request_id, sample_rate):
+                        session.merge(
+                            OnlineEvalRecord(
+                                request_id=request_id,
+                                sample_reason="rate",
+                                scrubbed_question=scrub_pii(normalized_question)[:1000],
+                                scrubbed_answer=scrub_pii(answer_text)[:1500],
+                            )
+                        )
+                        session.commit()
+                    if settings is not None and hasattr(session, "exec"):
+                        check_and_log_alerts(session, settings, request_id)
+                except Exception:
+                    logger.exception("request_id=%s failed saving agentic trace spans", request_id)
+
+                completed = True
+                log_stage(
+                    logger,
+                    request_id=request_id,
+                    stage="agent",
+                    duration_ms=agent_ms,
+                    outcome="ok",
+                    message=f"completed /ask/?agentic=true answer_len={len(answer_text)}",
+                    model=GROQ_MODEL,
+                    tools_used=",".join(agent_res.tools_used) if agent_res.tools_used else "none",
+                    total_tokens=total_tokens,
+                    cost_usd=est_cost,
+                )
+                yield _format_sse(
+                    "done",
+                    SSEDoneEvent(
+                        request_id=request_id,
+                        status_code=status.HTTP_200_OK,
+                        mode="agentic",
+                        tools_used=agent_res.tools_used,
+                        tokens_used=total_tokens,
+                        model_calls=agent_res.model_calls,
+                        tool_calls=agent_res.tool_calls,
+                    ),
+                )
+            except Exception:
+                agent_ms = round((time.perf_counter() - t_agent) * 1000, 2)
+                log_stage(
+                    logger,
+                    request_id=request_id,
+                    stage="agent",
+                    duration_ms=agent_ms,
+                    outcome="error",
+                    message="agentic execution failed in /ask/",
+                    level=logging.ERROR,
+                    model=GROQ_MODEL,
+                )
+                try:
+                    save_trace_spans(
+                        session,
+                        [
+                            TraceSpanRecord(
+                                request_id=request_id,
+                                stage="agent",
+                                model=GROQ_MODEL,
+                                duration_ms=agent_ms,
+                                outcome="error",
+                                redacted_input=redacted_q,
+                            )
+                        ],
+                    )
+                    if settings is not None and hasattr(session, "exec"):
+                        check_and_log_alerts(session, settings, request_id)
+                except Exception:
+                    pass
+                if clean_key is not None and not released:
+                    try:
+                        release_key(session, clean_key)
+                        released = True
+                    except Exception:
+                        logger.exception("request_id=%s failed to release idempotency key", request_id)
+                yield _format_sse(
+                    "error",
+                    SSEErrorEvent(
+                        request_id=request_id,
+                        detail="Agentic RAG execution failed",
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    ),
+                )
+            finally:
+                if not completed and not released and clean_key is not None:
+                    try:
+                        release_key(session, clean_key)
+                    except Exception:
+                        logger.exception("request_id=%s failed to release idempotency key", request_id)
+
+        return StreamingResponse(
+            agent_event_stream(),
+            media_type="text/event-stream",
+            headers=_sse_headers(request_id),
+        )
+
     try:
         pending_spans: list[TraceSpanRecord] = []
         vectorstore = getattr(request.app.state, "vectorstore", None)

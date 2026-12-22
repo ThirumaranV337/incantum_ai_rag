@@ -40,6 +40,14 @@ export interface SourcesListResponse {
   sources: SourceDocumentSummary[];
 }
 
+export interface AgentRunMeta {
+  mode?: string;
+  tools_used?: string[];
+  tokens_used?: number;
+  model_calls?: number;
+  tool_calls?: number;
+}
+
 export interface ParsedSseFrame {
   event: string;
   data: {
@@ -48,6 +56,11 @@ export interface ParsedSseFrame {
     detail?: string;
     status_code?: number;
     sources?: SourceChunk[];
+    mode?: string;
+    tools_used?: string[];
+    tokens_used?: number;
+    model_calls?: number;
+    tool_calls?: number;
   };
 }
 
@@ -63,13 +76,14 @@ export interface FeedbackResponse {
 export interface StreamAskOptions {
   baseUrl?: string;
   question: string;
+  agentic?: boolean;
   idempotencyKey: string;
   apiKey?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
   onSources?: (sources: SourceChunk[]) => void;
   onToken: (content: string) => void;
-  onDone: (requestId?: string) => void;
+  onDone: (requestId?: string, meta?: AgentRunMeta) => void;
   onError: (detail: string, requestId?: string) => void;
 }
 
@@ -160,6 +174,7 @@ export async function fetchSources(
 export async function streamAskQuestion({
   baseUrl = getApiBaseUrl(),
   question,
+  agentic = false,
   idempotencyKey,
   apiKey,
   signal,
@@ -169,7 +184,11 @@ export async function streamAskQuestion({
   onDone,
   onError,
 }: StreamAskOptions): Promise<void> {
-  const query = new URLSearchParams({ question }).toString();
+  const searchParams = new URLSearchParams({ question });
+  if (agentic) {
+    searchParams.set("agentic", "true");
+  }
+  const query = searchParams.toString();
   const headers: Record<string, string> = {
     "Idempotency-Key": idempotencyKey,
   };
@@ -218,7 +237,21 @@ export async function streamAskQuestion({
       onToken(frame.data.content);
     } else if (frame.event === "done") {
       sawTerminalEvent = true;
-      onDone(frame.data.request_id || headerRequestId);
+      const meta: AgentRunMeta | undefined =
+        frame.data.mode ||
+        frame.data.tools_used ||
+        frame.data.tokens_used !== undefined ||
+        frame.data.model_calls !== undefined ||
+        frame.data.tool_calls !== undefined
+          ? {
+              mode: frame.data.mode,
+              tools_used: frame.data.tools_used,
+              tokens_used: frame.data.tokens_used,
+              model_calls: frame.data.model_calls,
+              tool_calls: frame.data.tool_calls,
+            }
+          : undefined;
+      onDone(frame.data.request_id || headerRequestId, meta);
     } else if (frame.event === "error") {
       sawTerminalEvent = true;
       onError(
