@@ -1,9 +1,13 @@
+import argparse
 from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
+import os
 import re
 import time
 from typing import Any, NotRequired, cast
 
+from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -20,20 +24,39 @@ from langchain.agents.middleware import (
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool
+from langchain_openai import ChatOpenAI
 from langgraph.types import Command
 
+from config import get_settings
 from logger.logger import SECRET_PATTERN_SPECS, log_stage, logging, redact_text
 from model.sources_models import SourceChunk
-from tool.rag_tool import MAX_DOCUMENT_PAGE, MIN_DOCUMENT_PAGE, get_document, search_docs
+from tool.rag_tool import (
+    MAX_DOCUMENT_PAGE,
+    MIN_DOCUMENT_PAGE,
+    MAX_EXPRESSION_LENGTH,
+    _get_search_backend,
+    get_document,
+    get_rag_tools,
+    search_docs,
+)
 
 logger = logging.getLogger(__name__)
 
 ALLOWLISTED_TOOLS: frozenset[str] = frozenset({"search_docs", "get_document"})
 READ_ONLY_RAG_TOOLS: tuple[BaseTool, ...] = (search_docs, get_document)
 
+
+def get_allowed_tools(*, include_calculate: bool | None = None) -> frozenset[str]:
+    """Return active allow-listed tool names, including calculate only when switched on."""
+    use_calc = get_settings().enable_calculate_tool if include_calculate is None else include_calculate
+    if use_calc:
+        return ALLOWLISTED_TOOLS | {"calculate"}
+    return ALLOWLISTED_TOOLS
+
 DEFAULT_MODEL_CALL_LIMIT = 6
 DEFAULT_TOOL_CALL_LIMIT = 6
 DEFAULT_QUESTION_TOKEN_BUDGET = 8000
+DEFAULT_AGENT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_QUERY_LENGTH = 1000
 DEFAULT_AGENT_SYSTEM_PROMPT = (
     "You are an assistant for Incantum AI. Answer ONLY questions about Incantum AI using "
@@ -73,6 +96,7 @@ class GuardedAgentResult:
     messages: list[Any]
     tools_used: list[str]
     sources: list[SourceChunk]
+    timed_out: bool = False
 
 
 def _extract_token_counts(message: Any) -> tuple[int, int, int]:
@@ -179,6 +203,13 @@ class ToolGuardrailMiddleware(AgentMiddleware[AgentState[Any], Any, Any]):
                 return "Blocked search_docs: query must be a non-empty string."
             if len(query) > self.max_query_length:
                 return f"Blocked search_docs: query exceeds {self.max_query_length} characters."
+
+        if tool_name == "calculate":
+            expression = args.get("expression")
+            if not isinstance(expression, str) or not expression.strip():
+                return "Blocked calculate: expression must be a non-empty string."
+            if len(expression) > MAX_EXPRESSION_LENGTH:
+                return f"Blocked calculate: expression exceeds {MAX_EXPRESSION_LENGTH} characters."
 
         return None
 
@@ -344,26 +375,28 @@ def build_rag_middleware(
 def build_guarded_rag_agent(
     model: str | BaseChatModel,
     *,
-    tools: Sequence[BaseTool] = READ_ONLY_RAG_TOOLS,
+    tools: Sequence[BaseTool] | None = None,
     system_prompt: str = DEFAULT_AGENT_SYSTEM_PROMPT,
     model_call_limit: int = DEFAULT_MODEL_CALL_LIMIT,
     tool_call_limit: int = DEFAULT_TOOL_CALL_LIMIT,
     token_budget: int = DEFAULT_QUESTION_TOKEN_BUDGET,
-    allowed_tools: frozenset[str] | Sequence[str] = ALLOWLISTED_TOOLS,
+    allowed_tools: frozenset[str] | Sequence[str] | None = None,
     min_page: int = MIN_DOCUMENT_PAGE,
     max_page: int = MAX_DOCUMENT_PAGE,
     max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
 ) -> Any:
     """Build a read-only LangChain agent protected by built-in and custom guardrail middleware."""
+    resolved_tools = list(get_rag_tools() if tools is None else tools)
+    resolved_allowed = get_allowed_tools() if allowed_tools is None else frozenset(allowed_tools)
     return create_agent(
         model=model,
-        tools=list(tools),
+        tools=resolved_tools,
         system_prompt=system_prompt,
         middleware=build_rag_middleware(
             model_call_limit=model_call_limit,
             tool_call_limit=tool_call_limit,
             token_budget=token_budget,
-            allowed_tools=allowed_tools,
+            allowed_tools=resolved_allowed,
             min_page=min_page,
             max_page=max_page,
             max_query_length=max_query_length,
@@ -431,19 +464,59 @@ def _extract_final_answer(messages: Sequence[Any]) -> str:
     return ""
 
 
+def format_agent_messages(messages: Sequence[Any], *, max_chars: int = 1200) -> str:
+    """Format agent loop messages into a readable, redacted trace transcript."""
+    blocks: list[str] = []
+    for idx, msg in enumerate(messages, start=1):
+        role = type(msg).__name__
+        lines = [f"[{idx}] {role}"]
+        tool_calls = getattr(msg, "tool_calls", None) or []
+        if tool_calls:
+            rendered_calls = ", ".join(
+                f"{tc.get('name', '?')}({tc.get('args', {})})"
+                for tc in tool_calls
+            )
+            lines.append(f"  tool_calls: {redact_text(rendered_calls)}")
+        tool_name = getattr(msg, "name", None)
+        status = getattr(msg, "status", None)
+        if isinstance(msg, ToolMessage) and (tool_name or status):
+            lines.append(f"  tool={tool_name or 'unknown'} status={status or 'ok'}")
+        raw_content = getattr(msg, "content", "")
+        text = raw_content if isinstance(raw_content, str) else str(raw_content)
+        clean_text = redact_text(text.strip())
+        if len(clean_text) > max_chars:
+            clean_text = clean_text[: max_chars - 3].rstrip() + "..."
+        if clean_text:
+            lines.append(f"  content: {clean_text}")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _invoke_with_timeout(agent: Any, payload: dict[str, Any], timeout_seconds: float | None) -> dict[str, Any]:
+    if timeout_seconds is None or timeout_seconds <= 0:
+        return cast(dict[str, Any], agent.invoke(payload))
+    executor = ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(agent.invoke, payload)
+    try:
+        return cast(dict[str, Any], future.result(timeout=timeout_seconds))
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
 def run_guarded_agent(
     question: str,
     *,
     model: str | BaseChatModel,
-    tools: Sequence[BaseTool] = READ_ONLY_RAG_TOOLS,
+    tools: Sequence[BaseTool] | None = None,
     request_id: str = "agent-run",
     system_prompt: str = DEFAULT_AGENT_SYSTEM_PROMPT,
     model_call_limit: int = DEFAULT_MODEL_CALL_LIMIT,
     tool_call_limit: int = DEFAULT_TOOL_CALL_LIMIT,
     token_budget: int = DEFAULT_QUESTION_TOKEN_BUDGET,
-    allowed_tools: frozenset[str] | Sequence[str] = ALLOWLISTED_TOOLS,
+    allowed_tools: frozenset[str] | Sequence[str] | None = None,
+    timeout_seconds: float | None = DEFAULT_AGENT_TIMEOUT_SECONDS,
 ) -> GuardedAgentResult:
-    """Run one question through the guarded RAG agent and return answer + token usage metrics."""
+    """Run one question through the guarded RAG agent with a wall-clock timeout."""
     agent = build_guarded_rag_agent(
         model=model,
         tools=tools,
@@ -454,10 +527,38 @@ def run_guarded_agent(
         allowed_tools=allowed_tools,
     )
     t0 = time.perf_counter()
-    state = cast(
-        dict[str, Any],
-        agent.invoke({"messages": [HumanMessage(content=question)]}),
-    )
+    try:
+        state = _invoke_with_timeout(
+            agent,
+            {"messages": [HumanMessage(content=question)]},
+            timeout_seconds=timeout_seconds,
+        )
+    except FuturesTimeoutError:
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        timeout_val = timeout_seconds if timeout_seconds is not None else DEFAULT_AGENT_TIMEOUT_SECONDS
+        log_stage(
+            logger,
+            request_id=request_id,
+            stage="agent_guardrails",
+            duration_ms=duration_ms,
+            outcome="timeout",
+            level=logging.WARNING,
+            timeout_seconds=timeout_val,
+        )
+        return GuardedAgentResult(
+            answer=f"Agent execution timed out after {timeout_val:g} seconds.",
+            tokens_used=0,
+            input_tokens=0,
+            output_tokens=0,
+            model_calls=0,
+            tool_calls=0,
+            token_budget_exceeded=False,
+            messages=[HumanMessage(content=redact_text(question))],
+            tools_used=[],
+            sources=[],
+            timed_out=True,
+        )
+
     duration_ms = (time.perf_counter() - t0) * 1000.0
     messages = list(state.get("messages") or [])
     tokens_used = int(state.get("tokens_used", 0) or 0)
@@ -500,4 +601,67 @@ def run_guarded_agent(
         messages=messages,
         tools_used=tools_used,
         sources=sources,
+        timed_out=False,
     )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run one question through the guarded RAG agent and print every message."""
+    parser = argparse.ArgumentParser(description="Run guarded RAG agent and print message trace.")
+    parser.add_argument("--question", required=True, help="Question to send to the guarded agent.")
+    parser.add_argument("--max-model-calls", type=int, default=DEFAULT_MODEL_CALL_LIMIT)
+    parser.add_argument("--max-tool-calls", type=int, default=DEFAULT_TOOL_CALL_LIMIT)
+    parser.add_argument("--token-budget", type=int, default=DEFAULT_QUESTION_TOKEN_BUDGET)
+    parser.add_argument("--timeout", type=float, default=DEFAULT_AGENT_TIMEOUT_SECONDS)
+    parser.add_argument("--include-calculate", action="store_true", default=None)
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    load_dotenv(override=True)
+    api_key = os.getenv("GROQ_API", "").strip()
+    if not api_key:
+        raise RuntimeError("GROQ_API is not configured.")
+    base_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip()
+    model_kwargs: dict[str, Any] = {
+        "model": "openai/gpt-oss-120b",
+        "base_url": base_url,
+        "api_key": api_key,
+        "temperature": 0,
+        "timeout": args.timeout,
+    }
+    if "openrouter.ai" in base_url.lower():
+        raw_order = os.getenv("OPENROUTER_PROVIDER_ORDER", "").strip()
+        providers = [p.strip() for p in raw_order.split(",") if p.strip()] or [
+            "deepinfra",
+            "nebius",
+            "coreweave",
+            "parasail",
+        ]
+        model_kwargs["extra_body"] = {
+            "provider": {"order": providers, "require_parameters": True},
+            "reasoning": {"effort": "low"},
+        }
+    llm = ChatOpenAI(**model_kwargs)
+    _get_search_backend()
+    tools = get_rag_tools(include_calculate=args.include_calculate)
+    allowed = get_allowed_tools(include_calculate=args.include_calculate)
+    result = run_guarded_agent(
+        args.question,
+        model=llm,
+        tools=tools,
+        allowed_tools=allowed,
+        model_call_limit=args.max_model_calls,
+        tool_call_limit=args.max_tool_calls,
+        token_budget=args.token_budget,
+        timeout_seconds=args.timeout,
+    )
+    print(format_agent_messages(result.messages))
+    print(
+        f"\n--- summary: model_calls={result.model_calls} tool_calls={result.tool_calls} "
+        f"tokens_used={result.tokens_used} timed_out={result.timed_out} "
+        f"budget_exceeded={result.token_budget_exceeded} ---"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

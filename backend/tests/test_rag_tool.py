@@ -1,14 +1,18 @@
+import os
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
 from langchain_core.tools import BaseTool
+from pydantic import ValidationError
 
 from config import get_settings
 import tool.rag_tool as rag_tool
 from tool.rag_tool import (
+    calculate,
     configure_search_backend,
     get_document,
+    get_rag_tools,
     reset_search_backend,
     search_docs,
 )
@@ -101,6 +105,8 @@ class TestRagTool(unittest.TestCase):
         schema = get_document.get_input_schema().model_json_schema()
         self.assertIn("page", schema["properties"])
         self.assertEqual(schema["properties"]["page"]["type"], "integer")
+        self.assertEqual(schema["properties"]["page"]["minimum"], 1)
+        self.assertEqual(schema["properties"]["page"]["maximum"], 30)
         self.assertIn("1-based page number", schema["properties"]["page"]["description"])
 
     def test_get_document_returns_sorted_page_chunks_and_shares_singleton(self) -> None:
@@ -154,9 +160,12 @@ class TestRagTool(unittest.TestCase):
         mock_vs._collection.get.return_value = {"documents": [], "metadatas": []}
         configure_search_backend(vectorstore=mock_vs, reranker=None, settings=get_settings(env="dev"))
 
-        self.assertEqual(get_document.invoke({"page": 0}), "Page number must be between 1 and 30.")
-        self.assertEqual(get_document.invoke({"page": -2}), "Page number must be between 1 and 30.")
-        self.assertEqual(get_document.invoke({"page": 31}), "Page number must be between 1 and 30.")
+        for bad_page in (0, -2, 31):
+            with self.subTest(bad_page=bad_page):
+                with self.assertRaises(ValidationError):
+                    get_document.invoke({"page": bad_page})
+                self.assertEqual(get_document.func(bad_page), "Page number must be between 1 and 30.")
+        self.assertEqual(get_document.func(True), "Page number must be between 1 and 30.")
         mock_vs._collection.get.assert_not_called()
 
         self.assertEqual(get_document.invoke({"page": 29}), "No content found for page 29.")
@@ -164,6 +173,30 @@ class TestRagTool(unittest.TestCase):
             where={"page": 28},
             include=["documents", "metadatas"],
         )
+
+    def test_calculate_safe_arithmetic_and_switch_toggle(self) -> None:
+        self.assertIsInstance(calculate, BaseTool)
+        self.assertEqual(calculate.name, "calculate")
+        self.assertIn("arithmetic", calculate.description)
+        self.assertEqual(calculate.invoke({"expression": "2 + 3 * (4 - 1)"}), "11")
+        self.assertEqual(calculate.invoke({"expression": "-5 + 12.5 / 2"}), "1.25")
+        self.assertEqual(calculate.invoke({"expression": "10 / (2 - 2)"}), "Division by zero is not allowed.")
+        self.assertEqual(calculate.invoke({"expression": "   "}), "Expression must not be empty.")
+        self.assertIn("at most 200", calculate.invoke({"expression": "1+" * 110 + "1"}))
+        for bad_expr in ("__import__('os').system('x')", "2 ** 10", "10 % 3", "(1).__class__"):
+            with self.subTest(bad_expr=bad_expr):
+                out = calculate.invoke({"expression": bad_expr})
+                self.assertTrue(out.startswith("Invalid ") or out.startswith("Unsupported "))
+
+        self.assertEqual([t.name for t in get_rag_tools(include_calculate=False)], ["search_docs", "get_document"])
+        self.assertEqual(
+            [t.name for t in get_rag_tools(include_calculate=True)],
+            ["search_docs", "get_document", "calculate"],
+        )
+        with patch.dict(os.environ, {"ENABLE_CALCULATE_TOOL": "false"}, clear=False):
+            self.assertEqual([t.name for t in get_rag_tools()], ["search_docs", "get_document"])
+        with patch.dict(os.environ, {"ENABLE_CALCULATE_TOOL": "true"}, clear=False):
+            self.assertEqual([t.name for t in get_rag_tools()], ["search_docs", "get_document", "calculate"])
 
 
 if __name__ == "__main__":

@@ -26,13 +26,13 @@ incantum_ai_rag/
 │   │   ├── data_ingestion.py         # Configurable chunkers (recursive_only, header_only, combined), metadata check, force_rebuild
 │   │   ├── hybrid_reranker.py        # Dense/Hybrid + CrossEncoder reranker + timing & score spread stats
 │   │   └── source_utils.py           # Sanitized SourceChunk formatting & pagination helpers
-│   ├── tool/                         # LangChain tools (search_docs, get_document) & built-in/custom agent guardrails (guardrails.py)
+│   ├── tool/                         # LangChain tools (search_docs, get_document [ge=1, le=30], optional ENABLE_CALCULATE_TOOL=false calculate), 30s timeout & guardrails (guardrails.py)
 │   ├── evaluation/evaluate_rag.py    # Provenance-tracked, 4-mode, token-budget & calibrated-judge (qwen/qwen3.8-27b) evaluator
 │   ├── logger/logger.py              # Single-line JSON logs to stdout + secret/PII redaction (redact_text, scrub_pii)
 │   ├── static/                       # Lightweight HTML/CSS SSE chat UI with feedback buttons served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
 │   ├── vector_db/                    # Local ChromaDB collections (excluded from Docker context; rebuilt at container startup)
-│   ├── tests/                        # unittest suite (61 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker, rag_tool, guardrails)
+│   ├── tests/                        # unittest suite (64 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker, rag_tool, guardrails)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── frontend/                         # Next.js 16.5.0 (App Router) + Tailwind CSS chat UI

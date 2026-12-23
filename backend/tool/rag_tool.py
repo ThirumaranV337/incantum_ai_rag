@@ -1,8 +1,14 @@
+import ast
+from collections.abc import Callable
+import math
+import operator
+import re
 from threading import Lock
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 
-from langchain_core.tools import tool
+from langchain_core.tools import BaseTool, tool
+from pydantic import Field
 
 from config import AppSettings, get_settings
 from rag_components.data_ingestion import DocumentIngestion
@@ -18,6 +24,18 @@ _cached_backend: tuple[AppSettings, Any, HybridReranker | None] | None = None
 
 MIN_DOCUMENT_PAGE = 1
 MAX_DOCUMENT_PAGE = 30
+MAX_EXPRESSION_LENGTH = 200
+_ALLOWED_EXPR_RE = re.compile(r"^[0-9+\-*/().\s]+$")
+_BIN_OPS: dict[type[ast.operator], Callable[[float, float], float]] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+_UNARY_OPS: dict[type[ast.unaryop], Callable[[float], float]] = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
 
 
 def configure_search_backend(
@@ -129,11 +147,13 @@ def search_docs(query: str) -> str:
 
 
 @tool("get_document", parse_docstring=True)
-def get_document(page: int) -> str:
+def get_document(
+    page: Annotated[int, Field(ge=MIN_DOCUMENT_PAGE, le=MAX_DOCUMENT_PAGE)],
+) -> str:
     """Retrieve all document chunks for a single 1-based page number in reading order.
 
     Args:
-        page: 1-based page number of the company document to retrieve.
+        page: 1-based page number (1 to 30) of the company document to retrieve.
 
     Returns:
         Formatted text containing all ordered chunks on the requested page, filenames, and page numbers.
@@ -166,3 +186,69 @@ def get_document(page: int) -> str:
         _format_tool_chunk(rank, SimpleNamespace(page_content=doc_text, metadata=meta))
         for rank, (_start, _idx, doc_text, meta) in enumerate(matched, start=1)
     )
+
+
+def _eval_arithmetic_node(node: ast.AST) -> float:
+    """Safely evaluate a whitelisted arithmetic AST node without eval()."""
+    if isinstance(node, ast.Expression):
+        return _eval_arithmetic_node(node.body)
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return float(node.value)
+        raise ValueError("Only numeric constants are allowed.")
+    if isinstance(node, ast.UnaryOp):
+        unary_fn = _UNARY_OPS.get(type(node.op))
+        if unary_fn is None:
+            raise ValueError("Unsupported unary operator.")
+        return unary_fn(_eval_arithmetic_node(node.operand))
+    if isinstance(node, ast.BinOp):
+        bin_fn = _BIN_OPS.get(type(node.op))
+        if bin_fn is None:
+            raise ValueError("Only +, -, *, and / operators are allowed.")
+        left = _eval_arithmetic_node(node.left)
+        right = _eval_arithmetic_node(node.right)
+        if isinstance(node.op, ast.Div) and right == 0.0:
+            raise ZeroDivisionError("Division by zero is not allowed.")
+        return bin_fn(left, right)
+    raise ValueError("Unsupported expression element.")
+
+
+@tool("calculate", parse_docstring=True)
+def calculate(expression: str) -> str:
+    """Evaluate simple arithmetic safely using only numbers and + - * / ( ).
+
+    Args:
+        expression: Arithmetic expression with digits, spaces, parentheses, and + - * / operators.
+
+    Returns:
+        Computed numeric result string or a validation error message.
+    """
+    cleaned = (expression or "").strip()
+    if not cleaned:
+        return "Expression must not be empty."
+    if len(cleaned) > MAX_EXPRESSION_LENGTH:
+        return f"Expression must be at most {MAX_EXPRESSION_LENGTH} characters."
+    if not _ALLOWED_EXPR_RE.fullmatch(cleaned):
+        return "Invalid characters in expression: only numbers, whitespace, parentheses, and + - * / are allowed."
+
+    try:
+        parsed = ast.parse(cleaned, mode="eval")
+        value = _eval_arithmetic_node(parsed)
+    except ZeroDivisionError:
+        return "Division by zero is not allowed."
+    except (SyntaxError, ValueError, OverflowError) as exc:
+        return f"Invalid arithmetic expression: {exc}"
+
+    if not math.isfinite(value):
+        return "Arithmetic result is out of finite range."
+    if value.is_integer():
+        return str(int(value))
+    return f"{value:.10g}"
+
+
+def get_rag_tools(*, include_calculate: bool | None = None) -> tuple[BaseTool, ...]:
+    """Return active RAG tools, with optional switch for calculate (default off per EXP-006)."""
+    use_calc = get_settings().enable_calculate_tool if include_calculate is None else include_calculate
+    if use_calc:
+        return (search_docs, get_document, calculate)
+    return (search_docs, get_document)

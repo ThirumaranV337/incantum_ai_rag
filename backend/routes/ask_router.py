@@ -34,8 +34,8 @@ from rag_components.source_utils import extract_sources_from_documents
 from routes.auth import verify_api_key
 from routes.rate_limit import get_ask_rate_limit, is_ask_rate_limit_exempt, limiter
 from routes.traces_router import check_and_log_alerts
-from tool.guardrails import READ_ONLY_RAG_TOOLS, run_guarded_agent
-from tool.rag_tool import configure_search_backend
+from tool.guardrails import DEFAULT_AGENT_TIMEOUT_SECONDS, get_allowed_tools, run_guarded_agent
+from tool.rag_tool import configure_search_backend, get_rag_tools
 
 load_dotenv(override=True)
 
@@ -104,10 +104,12 @@ def pack_documents_by_budget(documents: list[Any], token_budget: int) -> list[An
 
 
 def _build_answer_cache_key(normalized_question: str, settings: Any, *, agentic: bool = False) -> str:
+    include_calc = bool(getattr(settings, "enable_calculate_tool", False))
+    mode_tag = f"agentic:{'calc' if include_calc else 'nocalc'}" if agentic else "rag"
     payload = "|".join(
         [
             normalized_question.lower(),
-            "agentic" if agentic else "rag",
+            mode_tag,
             PROMPT_TEMPLATE_VERSION,
             str(getattr(settings, "env", "dev")),
             str(getattr(settings, "collection_name", "incantum_company")),
@@ -430,6 +432,10 @@ async def ask_question(
     # ---- 2. Retrieve context (or run guarded LangChain agentic RAG) and initialize Groq LLM ----
     logger.info("request_id=%s processing /ask/ question_len=%d agentic=%s", request_id, len(question), agentic)
     if agentic:
+        resolved_settings = settings or get_settings()
+        include_calc = bool(getattr(resolved_settings, "enable_calculate_tool", False))
+        agent_tools = get_rag_tools(include_calculate=include_calc)
+        agent_allowed = get_allowed_tools(include_calculate=include_calc)
         try:
             vectorstore = getattr(request.app.state, "vectorstore", None)
             if vectorstore is None:
@@ -438,7 +444,7 @@ async def ask_question(
             configure_search_backend(
                 vectorstore=vectorstore,
                 reranker=reranker,
-                settings=settings or get_settings(),
+                settings=resolved_settings,
             )
             agent_llm = _create_groq_llm(streaming=False)
         except HTTPException:
@@ -458,8 +464,10 @@ async def ask_question(
                     run_guarded_agent,
                     question,
                     model=agent_llm,
-                    tools=READ_ONLY_RAG_TOOLS,
+                    tools=agent_tools,
+                    allowed_tools=agent_allowed,
                     request_id=request_id,
+                    timeout_seconds=DEFAULT_AGENT_TIMEOUT_SECONDS,
                 )
                 agent_ms = round((time.perf_counter() - t_agent) * 1000, 2)
                 agent_sources = agent_res.sources
@@ -468,6 +476,7 @@ async def ask_question(
                 completion_tokens = agent_res.output_tokens
                 total_tokens = agent_res.tokens_used
                 est_cost = estimate_llm_cost_usd(GROQ_MODEL, prompt_tokens, completion_tokens)
+                agent_outcome = "timeout" if agent_res.timed_out else "ok"
 
                 yield _format_sse("sources", SSESourcesEvent(request_id=request_id, sources=agent_sources))
                 if answer_text:
@@ -484,7 +493,7 @@ async def ask_question(
                     model_calls=agent_res.model_calls,
                     tool_calls=agent_res.tool_calls,
                 )
-                if clean_key is not None:
+                if clean_key is not None and not agent_res.timed_out:
                     complete_key(session, clean_key, agent_replay)
 
                 agent_spans = [
@@ -497,7 +506,7 @@ async def ask_question(
                         completion_tokens=completion_tokens,
                         total_tokens=total_tokens,
                         estimated_cost_usd=est_cost,
-                        outcome="ok",
+                        outcome=agent_outcome,
                         redacted_input=redacted_q,
                         metadata_json={
                             "mode": "agentic",
@@ -505,13 +514,14 @@ async def ask_question(
                             "model_calls": agent_res.model_calls,
                             "tool_calls": agent_res.tool_calls,
                             "token_budget_exceeded": agent_res.token_budget_exceeded,
+                            "timed_out": agent_res.timed_out,
                             "answer_preview": scrub_pii(answer_text)[:300],
                         },
                     )
                 ]
                 try:
                     save_trace_spans(session, agent_spans)
-                    if cache_enabled and cache_ttl > 0 and answer_text and hasattr(session, "merge"):
+                    if cache_enabled and cache_ttl > 0 and answer_text and not agent_res.timed_out and hasattr(session, "merge"):
                         session.merge(
                             AnswerCacheRecord(
                                 cache_key=cache_key,

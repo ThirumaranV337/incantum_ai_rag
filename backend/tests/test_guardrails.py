@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+import time
 from typing import Any
 import unittest
 from unittest.mock import MagicMock
@@ -12,9 +13,14 @@ from pydantic import Field, PrivateAttr
 from config import get_settings
 from tool import (
     ALLOWLISTED_TOOLS,
+    DEFAULT_AGENT_TIMEOUT_SECONDS,
     READ_ONLY_RAG_TOOLS,
+    calculate,
     configure_search_backend,
+    format_agent_messages,
+    get_allowed_tools,
     get_document,
+    get_rag_tools,
     reset_search_backend,
     run_guarded_agent,
     search_docs,
@@ -64,6 +70,52 @@ class TestAgentGuardrails(unittest.TestCase):
     def test_allowlist_contains_only_read_only_tools(self) -> None:
         self.assertEqual(ALLOWLISTED_TOOLS, frozenset({"search_docs", "get_document"}))
         self.assertEqual({t.name for t in READ_ONLY_RAG_TOOLS}, {"search_docs", "get_document"})
+
+    def test_calculate_blocked_when_switched_off_and_allowed_when_enabled(self) -> None:
+        off_model = ScriptedToolChatModel(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate", "args": {"expression": "2 + 2"}, "id": "tc_calc_off"}],
+                    usage_metadata={"input_tokens": 30, "output_tokens": 10, "total_tokens": 40},
+                ),
+                AIMessage(
+                    content="calculate is disabled.",
+                    usage_metadata={"input_tokens": 50, "output_tokens": 10, "total_tokens": 60},
+                ),
+            ]
+        )
+        res_off = run_guarded_agent("2+2?", model=off_model, tools=[search_docs, get_document, calculate])
+        off_tool_msgs = [m for m in res_off.messages if isinstance(m, ToolMessage)]
+        self.assertEqual(len(off_tool_msgs), 1)
+        self.assertEqual(off_tool_msgs[0].status, "error")
+        self.assertIn("disallowed tool", str(off_tool_msgs[0].content).lower())
+
+        on_model = ScriptedToolChatModel(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[{"name": "calculate", "args": {"expression": "2 + 3 * 4"}, "id": "tc_calc_on"}],
+                    usage_metadata={"input_tokens": 30, "output_tokens": 10, "total_tokens": 40},
+                ),
+                AIMessage(
+                    content="Result is 14.",
+                    usage_metadata={"input_tokens": 50, "output_tokens": 10, "total_tokens": 60},
+                ),
+            ]
+        )
+        res_on = run_guarded_agent(
+            "2+3*4?",
+            model=on_model,
+            tools=get_rag_tools(include_calculate=True),
+            allowed_tools=get_allowed_tools(include_calculate=True),
+        )
+        on_tool_msgs = [m for m in res_on.messages if isinstance(m, ToolMessage)]
+        self.assertEqual(len(on_tool_msgs), 1)
+        self.assertNotEqual(on_tool_msgs[0].status, "error")
+        self.assertEqual(on_tool_msgs[0].content, "14")
+        self.assertEqual(res_on.tools_used, ["calculate"])
+        self.assertEqual(res_on.answer, "Result is 14.")
 
     def test_disallowed_tool_is_blocked_before_execution(self) -> None:
         executed: list[str] = []
@@ -336,6 +388,59 @@ class TestAgentGuardrails(unittest.TestCase):
         self.assertIn("[REDACTED_PHONE]", second_text)
         self.assertIn("[REDACTED_API_KEY]", second_text)
         self.assertIn("[REDACTED_HOST_PATH]", second_text)
+
+    def test_agent_timeout_and_format_agent_messages(self) -> None:
+        self.assertEqual(DEFAULT_AGENT_TIMEOUT_SECONDS, 30.0)
+
+        class SlowChatModel(BaseChatModel):
+            def _generate(
+                self,
+                messages: list[BaseMessage],
+                stop: list[str] | None = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> ChatResult:
+                time.sleep(0.25)
+                return ChatResult(generations=[ChatGeneration(message=AIMessage(content="too late"))])
+
+            def bind_tools(
+                self,
+                tools: Sequence[dict[str, Any] | type | Any | BaseTool],
+                **kwargs: Any,
+            ) -> "SlowChatModel":
+                return self
+
+            @property
+            def _llm_type(self) -> str:
+                return "slow-test-model"
+
+        with self.assertLogs(level="WARNING") as logs:
+            timeout_res = run_guarded_agent(
+                "What is HQ? Contact bob@incantum.test",
+                model=SlowChatModel(),
+                timeout_seconds=0.05,
+            )
+        self.assertTrue(timeout_res.timed_out)
+        self.assertIn("timed out", timeout_res.answer.lower())
+        self.assertTrue(any("outcome=timeout" in line for line in logs.output))
+
+        rendered = format_agent_messages(
+            [
+                HumanMessage(content="Find policy for alice@example.com"),
+                AIMessage(
+                    content="",
+                    tool_calls=[{"name": "search_docs", "args": {"query": "policy"}, "id": "tc_fmt"}],
+                ),
+                ToolMessage(content="Found chunk with key gsk_secret123456789.", tool_call_id="tc_fmt", name="search_docs"),
+                AIMessage(content="Done."),
+            ]
+        )
+        self.assertIn("[1] HumanMessage", rendered)
+        self.assertIn("[REDACTED_EMAIL]", rendered)
+        self.assertIn("search_docs({'query': 'policy'})", rendered)
+        self.assertIn("tool=search_docs status=success", rendered)
+        self.assertNotIn("gsk_secret123456789", rendered)
+        self.assertIn("[4] AIMessage", rendered)
 
 
 if __name__ == "__main__":

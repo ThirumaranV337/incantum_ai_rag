@@ -67,6 +67,7 @@ class AppSettings(BaseModel):
     alert_min_feedback_up_ratio: float = 0.60
     rate_limit_enabled: bool = True
     rate_limit_ask: str = "10/minute"
+    enable_calculate_tool: bool = False
 
 
 def get_settings(
@@ -116,6 +117,7 @@ def get_settings(
     alert_min_feedback_up_ratio = float(os.getenv("ALERT_MIN_FEEDBACK_UP_RATIO", "0.60"))
     rate_limit_enabled = os.getenv("RATE_LIMIT_ENABLED", "true").strip().lower() in ("1", "true", "yes")
     rate_limit_ask = os.getenv("RATE_LIMIT_ASK", "10/minute").strip() or "10/minute"
+    enable_calculate_tool = os.getenv("ENABLE_CALCULATE_TOOL", "false").strip().lower() in ("1", "true", "yes")
 
     raw_db_path = (os.getenv("VECTOR_DB_PATH", "") if vector_db_path is None else str(vector_db_path)).strip()
     if raw_db_path:
@@ -172,4 +174,5 @@ def get_settings(
         alert_min_feedback_up_ratio=alert_min_feedback_up_ratio,
         rate_limit_enabled=rate_limit_enabled,
         rate_limit_ask=rate_limit_ask,
+        enable_calculate_tool=enable_calculate_tool,
     )
