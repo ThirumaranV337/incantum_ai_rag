@@ -3,17 +3,18 @@ from html import escape
 import json
 import math
 import os
+import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from sqlmodel import Session, col, select
 
-from config import get_settings
-from database import get_session
+from config import build_openrouter_extra_body, get_settings
+from database import engine as default_db_engine, get_session
 from logger.logger import log_stage, logging, redact_text, scrub_pii
 from model.trace_models import (
     AlertItem,
@@ -29,6 +30,9 @@ from routes.auth import verify_api_key
 
 router = APIRouter(prefix="/traces", tags=["traces"], dependencies=[Depends(verify_api_key)])
 logger = logging.getLogger(__name__)
+
+DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+DEFAULT_ONLINE_EVAL_JUDGE_MODEL = "qwen/qwen3.8-27b"
 
 
 def _percentile(values: list[float], q: float) -> float:
@@ -351,11 +355,145 @@ async def export_golden_candidates(
     return {"request_id": current_rid, "count": len(items), "items": items}
 
 
+def _create_online_judge_llm(judge_model: str, api_key: str) -> ChatOpenAI:
+    """Instantiate ChatOpenAI for online sample judging across Groq or OpenRouter endpoints."""
+    base_url = os.getenv("GROQ_BASE_URL", DEFAULT_GROQ_BASE_URL).strip() or DEFAULT_GROQ_BASE_URL
+    extra_body = build_openrouter_extra_body(
+        base_url,
+        require_parameters=True,
+        reasoning_effort="low",
+    )
+    kwargs: dict[str, Any] = {
+        "model": judge_model,
+        "base_url": base_url,
+        "api_key": api_key,
+        "temperature": 0,
+    }
+    if extra_body is not None:
+        kwargs["extra_body"] = extra_body
+    return ChatOpenAI(**kwargs)
+
+
+def score_online_eval_record(
+    session: Session,
+    sample: OnlineEvalRecord,
+    *,
+    judge_model: str,
+    llm: ChatOpenAI,
+) -> bool:
+    """Score a single unjudged OnlineEvalRecord using scrubbed text and persist ratings."""
+    if sample.judge_correctness is not None:
+        return False
+
+    clean_question = scrub_pii(sample.scrubbed_question)
+    clean_answer = scrub_pii(sample.scrubbed_answer)
+    prompt = (
+        "Score the assistant answer on 1-5 for groundedness and relevance (and correctness if inferable from the answer quality). "
+        'Return strict JSON: {"correctness":int,"groundedness":int,"relevance":int,"reason":str}.\n\n'
+        f"Question: {clean_question}\nAnswer: {clean_answer}"
+    )
+    try:
+        resp = llm.invoke(
+            [
+                SystemMessage(content="You are an impartial RAG quality judge. Return JSON only."),
+                HumanMessage(content=prompt),
+            ]
+        )
+        raw = str(getattr(resp, "content", resp)).strip()
+        start, end = raw.find("{"), raw.rfind("}")
+        parsed = json.loads(raw[start : end + 1] if start != -1 and end > start else raw)
+        sample.judge_model = judge_model
+        sample.judge_correctness = max(1, min(5, int(parsed.get("correctness", 3))))
+        sample.judge_groundedness = max(1, min(5, int(parsed.get("groundedness", 3))))
+        sample.judge_relevance = max(1, min(5, int(parsed.get("relevance", 3))))
+        sample.judge_reason = scrub_pii(str(parsed.get("reason", "")))[:240]
+        session.add(sample)
+        return True
+    except Exception as exc:
+        logger.warning(
+            "online sample judge failed sample_id=%s err=%s",
+            sample.request_id,
+            exc,
+        )
+        return False
+
+
+def run_background_online_eval(
+    request_id: str,
+    *,
+    judge_model: str | None = None,
+    db_bind: Any = None,
+) -> bool:
+    """Score a sampled or downvoted OnlineEvalRecord asynchronously in an isolated SQLite session."""
+    api_key = os.getenv("GROQ_API", "").strip()
+    if not api_key:
+        logger.debug("Skipping background online eval for request_id=%s: GROQ_API unset", request_id)
+        return False
+
+    resolved_model = (judge_model or DEFAULT_ONLINE_EVAL_JUDGE_MODEL).strip() or DEFAULT_ONLINE_EVAL_JUDGE_MODEL
+    engine_to_use = db_bind if db_bind is not None else default_db_engine
+    t0 = time.perf_counter()
+
+    try:
+        with Session(engine_to_use) as bg_session:
+            sample = bg_session.exec(
+                select(OnlineEvalRecord).where(OnlineEvalRecord.request_id == request_id)
+            ).first()
+            if sample is None or sample.judge_correctness is not None:
+                return False
+
+            llm = _create_online_judge_llm(resolved_model, api_key)
+            if not score_online_eval_record(bg_session, sample, judge_model=resolved_model, llm=llm):
+                return False
+            bg_session.commit()
+
+        dur_ms = round((time.perf_counter() - t0) * 1000, 2)
+        log_stage(
+            logger,
+            request_id=request_id,
+            stage="online_eval_judge",
+            duration_ms=dur_ms,
+            outcome="ok",
+            model=resolved_model,
+            correctness=sample.judge_correctness,
+            groundedness=sample.judge_groundedness,
+            relevance=sample.judge_relevance,
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Background online eval failed request_id=%s err=%s", request_id, exc)
+        return False
+
+
+def schedule_background_online_eval(
+    background_tasks: BackgroundTasks | None,
+    *,
+    request_id: str,
+    settings: Any,
+    session: Any,
+) -> bool:
+    """Enqueue background live LLM scoring when enabled in settings."""
+    if background_tasks is None or not bool(getattr(settings, "auto_live_eval_enabled", False)):
+        return False
+    db_bind = session.get_bind() if hasattr(session, "get_bind") else None
+    judge_model = str(
+        getattr(settings, "auto_live_eval_judge_model", DEFAULT_ONLINE_EVAL_JUDGE_MODEL)
+        or DEFAULT_ONLINE_EVAL_JUDGE_MODEL
+    ).strip()
+    background_tasks.add_task(
+        run_background_online_eval,
+        request_id,
+        judge_model=judge_model,
+        db_bind=db_bind,
+    )
+    return True
+
+
 @router.post("/score-samples")
 async def score_online_samples(
     request: Request,
     limit: int = Query(default=5, ge=1, le=20),
-    judge_model: str = Query(default="qwen/qwen3.8-27b"),
+    judge_model: str = Query(default=DEFAULT_ONLINE_EVAL_JUDGE_MODEL),
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     """Score unjudged PII-scrubbed OnlineEvalRecord entries using the configured judge model."""
@@ -375,36 +513,18 @@ async def score_online_samples(
     if not samples:
         return {"request_id": current_rid, "scored": 0, "judge_model": judge_model}
 
-    base_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip() or "https://api.groq.com/openai/v1"
-    llm = ChatOpenAI(model=judge_model, base_url=base_url, api_key=api_key, temperature=0)  # type: ignore[arg-type]
-
+    llm = _create_online_judge_llm(judge_model, api_key)
     scored = 0
     for sample in samples:
-        prompt = (
-            "Score the assistant answer on 1-5 for groundedness and relevance (and correctness if inferable from the answer quality). "
-            'Return strict JSON: {"correctness":int,"groundedness":int,"relevance":int,"reason":str}.\n\n'
-            f"Question: {sample.scrubbed_question}\nAnswer: {sample.scrubbed_answer}"
+        ok = await run_in_threadpool(
+            score_online_eval_record,
+            session,
+            sample,
+            judge_model=judge_model,
+            llm=llm,
         )
-        try:
-            resp = await run_in_threadpool(
-                llm.invoke,
-                [
-                    SystemMessage(content="You are an impartial RAG quality judge. Return JSON only."),
-                    HumanMessage(content=prompt),
-                ],
-            )
-            raw = str(getattr(resp, "content", resp)).strip()
-            start, end = raw.find("{"), raw.rfind("}")
-            parsed = json.loads(raw[start : end + 1] if start != -1 and end > start else raw)
-            sample.judge_model = judge_model
-            sample.judge_correctness = max(1, min(5, int(parsed.get("correctness", 3))))
-            sample.judge_groundedness = max(1, min(5, int(parsed.get("groundedness", 3))))
-            sample.judge_relevance = max(1, min(5, int(parsed.get("relevance", 3))))
-            sample.judge_reason = str(parsed.get("reason", ""))[:240]
-            session.add(sample)
+        if ok:
             scored += 1
-        except Exception as exc:
-            logger.warning("request_id=%s online sample judge failed sample_id=%s err=%s", current_rid, sample.request_id, exc)
     session.commit()
     return {"request_id": current_rid, "scored": scored, "judge_model": judge_model}
 
@@ -442,7 +562,7 @@ async def traces_query_page(
     sample_rows = "".join(
         f"<tr><td><code>{escape(s.request_id)}</code></td><td>{escape(s.sample_reason)}</td>"
         f"<td>{escape(s.feedback_vote or '-')}</td>"
-        f"<td>{escape(str(s.judge_correctness) if s.judge_correctness else '-')} / "
+        f"<td title=\"{escape(s.judge_reason or '')}\">{escape(str(s.judge_correctness) if s.judge_correctness else '-')} / "
         f"{escape(str(s.judge_groundedness) if s.judge_groundedness else '-')} / "
         f"{escape(str(s.judge_relevance) if s.judge_relevance else '-')}</td>"
         f"<td>{escape(s.scrubbed_question[:90])}</td></tr>"

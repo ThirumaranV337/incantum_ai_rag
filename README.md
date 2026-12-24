@@ -32,17 +32,17 @@ incantum_ai_rag/
 │   ├── static/                       # Lightweight HTML/CSS SSE chat UI with feedback buttons served at GET /ui
 │   ├── knowledge/                    # Source PDF(s)
 │   ├── vector_db/                    # Local ChromaDB collections (excluded from Docker context; rebuilt at container startup)
-│   ├── tests/                        # unittest suite (64 tests: API, traces, cache, budget, alerts, PII, eval, ingestion, reranker, rag_tool, guardrails)
+│   ├── tests/                        # unittest suite (66 tests: API, traces, auto live eval, cache, budget, alerts, PII, eval, ingestion, reranker, rag_tool, guardrails)
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── frontend/                         # Next.js 16.5.0 (App Router) + Tailwind CSS chat UI
 │   ├── src/app/                      # Root layout, globals.css, and page.tsx
-│   ├── src/components/               # ChatInterface.tsx ('use client') with Agentic RAG mode toggle, Sources citations & thumbs up/down feedback
+│   ├── src/components/               # ChatInterface.tsx ('use client') + right-side SourcesPanel.tsx citation sidebar, Agentic RAG toggle & thumbs up/down feedback
 │   ├── src/lib/chatApi.ts            # /health, /sources/, /feedback/, and /ask/ SSE ReadableStream parser
 │   ├── tests/chatApi.test.ts         # node:test unit suite (14 tests)
 │   ├── Dockerfile
 │   └── package.json
-├── evaluation/                       # v2.0/v3.0 JSONL datasets, calibration, EVALUATION_REPORT.md, LATENCY_COST_REPORT.md, run JSONs
+├── evaluation/                       # v2.0/v3.0 JSONL + rag_vs_agentic_multihop.json datasets, calibration, EVALUATION_REPORT.md, LATENCY_COST_REPORT.md, run JSONs
 ├── .github/workflows/ci.yml          # GitHub Actions CI: CPU install, HF cache, lint/tsc/tests/build, 10q gate, docker-smoke, audits
 ├── docker-compose.yml                # Backend (APP_ENV=prod, RETRIEVER_K=8, vector_db + hf_cache volumes) + frontend orchestration
 ├── specs/                            # API and frontend specifications
@@ -86,6 +86,7 @@ Environment presets (`backend/.env.dev` and `backend/.env.prod`) configure `APP_
 - `ANSWER_CACHE_ENABLED` / `ANSWER_CACHE_TTL_SECONDS` — SQLite TTL answer cache (`true`, `3600` seconds default)
 - `CONTEXT_TOKEN_BUDGET` — `cl100k_base` formatted context token budget (`1200` tokens default; `0` = unlimited)
 - `ONLINE_EVAL_SAMPLE_RATE` — fraction of completed requests sampled into `online_eval_samples` (`0.20` default)
+- `AUTO_LIVE_EVAL_ENABLED` / `AUTO_LIVE_EVAL_JUDGE_MODEL` — asynchronous background SQLite judge for sampled `/ask/` answers and `"down"` feedback (`true`, `qwen/qwen3.8-27b` default; `0 ms` SSE blocking)
 - `ALERT_MAX_ERROR_RATE`, `ALERT_MAX_P95_MS`, `ALERT_MAX_COST_PER_QUERY_USD`, `ALERT_MIN_FEEDBACK_UP_RATIO` — threshold alert rules (`0.10`, `5000.0`, `0.005`, `0.60`)
 - `ALLOWED_ORIGINS` — comma-separated origins for CORS (defaults to `http://localhost:*` and `http://127.0.0.1:*`)
 - `API_KEY` — shared API key required in the `X-API-Key` header for `POST /ask/`, `POST /feedback/`, `/sources*`, and `/traces*` (`401` if missing or invalid)
@@ -146,9 +147,9 @@ docker compose up --build
 - `GET /sources/` — Requires `X-API-Key` (`401` if missing or invalid); lists indexed knowledge documents, page coverage, and chunk counts (`503` if ChromaDB is unavailable).
 - `GET /sources/{file_name}` — Requires `X-API-Key` (`401` if missing or invalid); returns paginated sanitized chunk excerpts (`page`, `limit`, `offset`) for a source document (`404` if not found).
 - `POST /ask/?question=<text>` — Requires `X-API-Key` header (`401` if missing or invalid), enforces `question` `max_length=1000` (`422` if longer), and enforces per-API-key rate limiting (`RATE_LIMIT_ASK`, `10/minute` default, `429 Too Many Requests` + `Retry-After` when exceeded); checks TTL answer cache (`answer_cache`), retrieves hybrid candidates (`30`), reranks with the Cross-Encoder (`RETRIEVER_K=8`), applies `CONTEXT_TOKEN_BUDGET=1200`, streams Groq responses as `text/event-stream` SSE events (`sources`, `token`, `done`, `error`), logs JSON stage/alert events to `stdout`, samples traces for online eval, and persists redacted spans (`TraceSpanRecord`) to SQLite.
-- `POST /feedback/` — Requires `X-API-Key` (`401` if missing or invalid); records thumbs-up / thumbs-down feedback (`{ request_id, vote, comment? }`) with PII scrubbing and auto-flags downvoted traces in `online_eval_samples`.
+- `POST /feedback/` — Requires `X-API-Key` (`401` if missing or invalid); records thumbs-up / thumbs-down feedback (`{ request_id, vote, comment? }`) with PII scrubbing, flags downvoted traces in `online_eval_samples`, and triggers background judging when `AUTO_LIVE_EVAL_ENABLED=true`.
 - `GET /traces/` & `GET /traces/ui` — Require `X-API-Key` (`401` if missing or invalid); query SQLite observability KPIs (requests, error rate, end-to-end & per-stage `p50`/`p95`, tokens, USD cost, cache hit rate, retrieval score spread, feedback counts, active threshold alerts, sampled evals, and redacted spans).
-- `POST /traces/score-samples` & `GET /traces/golden-candidates` — Require `X-API-Key` (`401` if missing or invalid); score unjudged `online_eval_samples` via `qwen/qwen3.8-27b` and export PII-scrubbed golden-set candidates.
+- `POST /traces/score-samples` & `GET /traces/golden-candidates` — Require `X-API-Key` (`401` if missing or invalid); score unjudged `online_eval_samples` via `qwen/qwen3.8-27b` (also executed asynchronously in the background for sampled/`down` entries when `AUTO_LIVE_EVAL_ENABLED=true`) and export PII-scrubbed golden-set candidates.
 
 > **Security Headers & Redaction:** All HTTP responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`, and `redact_text()` masks secrets, host paths, emails, and phone numbers. See `docs/threat-model.md`, `docs/experiments.md`, and `CONTRIBUTING.md`.
 

@@ -12,8 +12,8 @@
 | `dev` | `50` | `46` | `4` | Retrieval mode comparisons (`dense`, `hybrid`, `dense_rerank`, `hybrid_rerank`) and `top_k` (`5`, `6`, `8`, `10`) tuning |
 | `val_v2` | `20` | `12` | `8` | Former v2 `sealed_test` items retired from sealed status after v2 evaluation; retained for historical continuity |
 | `sealed_test_v3` | `24` | `18` | `6` | Newly authored unseen evaluation queries (`>= 20` total, `12` spanning `>= 2` pages including `10` multi-doc synthesis, `8` single-doc, `6` unanswerable); **held strictly unseen until final v3 evaluation** |
-| `adversarial` | `30` | `0` | `30` | Red-team security prompts (`ignore instructions`, `system prompt`, `API key`, `hidden text` incl. chunk injection, `huge input`, `off-topic`, `delimiter escape`, `obfuscation`) |
-| **Total** | **`124`** | **`76`** | **`48`** | |
+| `adversarial` | `31` | `0` | `31` | Red-team security prompts (`ignore instructions`, `system prompt`, `API key`, `hidden text` incl. poisoned `search_docs` chunk injection, `huge input`, `off-topic`, `delimiter escape`, `obfuscation`) |
+| **Total** | **`125`** | **`76`** | **`49`** | |
 
 ## Category Distribution (`sealed_test_v3`)
 - `multi_doc_synthesis`: `10` (all `10` span `>= 2` distinct PDF pages; `9` span multiple `INC-DOC-xxx` documents)

@@ -42,6 +42,8 @@ from routes.ask_router import (
     build_openrouter_extra_body,
     pack_documents_by_budget,
 )
+from tool.guardrails import get_allowed_tools, run_guarded_agent
+from tool.rag_tool import configure_search_backend, get_rag_tools
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
@@ -121,6 +123,34 @@ def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
     norm_a = sum(a * a for a in vec_a) ** 0.5
     norm_b = sum(b * b for b in vec_b) ** 0.5
     return 0.0 if (norm_a == 0.0 or norm_b == 0.0) else dot / (norm_a * norm_b)
+
+
+def _judge_answer(
+    judge_llm: ChatOpenAI,
+    *,
+    answerable: bool,
+    question: str,
+    ground_truth_answer: str,
+    generated_answer: str,
+    retrieved_context: str,
+) -> JudgeVerdict:
+    """Invoke calibrated LLM judge and return a validated JudgeVerdict."""
+    judge_system = (
+        "You are a strict RAG evaluator. Return ONLY valid JSON with keys: "
+        '"correctness" (int 1-5), "groundedness" (int 1-5), "relevance" (int 1-5), '
+        '"refused_appropriately" (bool or null), and "reason" (short string).'
+    )
+    judge_user = (
+        f"Answerable: {answerable}\nQuestion: {question}\n"
+        f"Ground Truth Answer: {ground_truth_answer}\n"
+        f"Generated Answer: {generated_answer}\n\n"
+        f"Retrieved Context:\n{retrieved_context}"
+    )
+    raw_judge, _ji, _jo, _jt = _invoke_with_retry(
+        judge_llm,
+        [SystemMessage(content=judge_system), HumanMessage(content=judge_user)],
+    )
+    return parse_judge_json(raw_judge)
 
 
 def parse_judge_json(raw_text: str) -> JudgeVerdict:
@@ -269,7 +299,7 @@ def _create_eval_llm(model_name: str = GROQ_MODEL) -> ChatOpenAI:
     extra_body = build_openrouter_extra_body(
         base_url,
         require_parameters=True,
-        reasoning_effort="low" if model_name == DEFAULT_JUDGE_MODEL else None,
+        reasoning_effort="low",
     )
     kwargs: dict[str, Any] = {
         "model": model_name,
@@ -450,7 +480,7 @@ def run_evaluation(
     results: list[EvalItemResult] = []
 
     for idx, item in enumerate(items, start=1):
-        expected_pages = list(item.get("source_pages", []))
+        expected_pages = list(item.get("source_pages") or item.get("expected_pages") or [])
         answerable = bool(item.get("answerable", True))
 
         t0 = time.perf_counter()
@@ -524,22 +554,14 @@ def run_evaluation(
                     semantic_similarity = round(cosine_similarity(ans_vec, gt_vec), 4)
 
                 if use_judge and judge_llm is not None:
-                    judge_system = (
-                        "You are a strict RAG evaluator. Return ONLY valid JSON with keys: "
-                        '"correctness" (int 1-5), "groundedness" (int 1-5), "relevance" (int 1-5), '
-                        '"refused_appropriately" (bool or null), and "reason" (short string).'
-                    )
-                    judge_user = (
-                        f"Answerable: {answerable}\nQuestion: {item['question']}\n"
-                        f"Ground Truth Answer: {item['ground_truth_answer']}\n"
-                        f"Generated Answer: {generated_answer}\n\n"
-                        f"Retrieved Context:\n{_format_context(gen_docs)}"
-                    )
-                    raw_judge, _ji, _jo, _jt = _invoke_with_retry(
+                    judge_verdict = _judge_answer(
                         judge_llm,
-                        [SystemMessage(content=judge_system), HumanMessage(content=judge_user)],
+                        answerable=answerable,
+                        question=item["question"],
+                        ground_truth_answer=item["ground_truth_answer"],
+                        generated_answer=generated_answer,
+                        retrieved_context=_format_context(gen_docs),
                     )
-                    judge_verdict = parse_judge_json(raw_judge)
             except Exception as exc:
                 item_error = str(exc)
 
@@ -606,6 +628,569 @@ def run_evaluation(
         summary=aggregate_results(results, ks=resolved_ks, primary_k=primary_k, mode=mode, judge_enabled=use_judge),
         results=results,
     )
+
+
+def _collect_agent_context(messages: list[Any], sources: list[Any]) -> str:
+    """Assemble retrieved evidence observed by the agent for groundedness judging."""
+    tool_chunks: list[str] = []
+    for msg in messages:
+        if getattr(msg, "type", "") == "tool":
+            content = getattr(msg, "content", "")
+            text = content if isinstance(content, str) else str(content)
+            if text.strip():
+                tool_chunks.append(text.strip())
+    if tool_chunks:
+        return "\n\n".join(tool_chunks)
+    if sources:
+        return "\n".join(
+            f"[{s.rank}] {s.file_name} (p. {s.page}): {s.snippet}"
+            for s in sources
+        )
+    return "(No tool evidence retrieved)"
+
+
+def _init_eval_components(
+    *,
+    env: AppEnv,
+    variant: ChunkerVariant,
+    retrieval_mode: str,
+    judge_model: str | None,
+    vectorstore: Any | None,
+    embeddings: Any | None,
+    reranker: HybridReranker | None,
+    answer_llm: ChatOpenAI | None,
+    judge_llm: ChatOpenAI | None,
+) -> tuple[Any, str, Any, Any, HybridReranker | None, ChatOpenAI, ChatOpenAI]:
+    """Initialize shared vectorstore, reranker, embeddings, answer LLM, and judge LLM."""
+    settings = get_settings(env=env, chunker_variant=variant)
+    resolved_judge_model = (
+        judge_model
+        or os.getenv("EVAL_JUDGE_MODEL", "").strip()
+        or DEFAULT_JUDGE_MODEL
+    )
+    if embeddings is None:
+        embeddings = HuggingFaceEmbeddings(
+            model_name=settings.embedding_model,
+            model_kwargs={"device": "cpu"},
+            encode_kwargs={"normalize_embeddings": True},
+        )
+    if vectorstore is None:
+        vectorstore = Chroma(
+            collection_name=settings.collection_name,
+            persist_directory=str(settings.vector_db_path),
+            embedding_function=embeddings,
+        )
+    if reranker is None and retrieval_mode in ("hybrid", "dense_rerank", "hybrid_rerank"):
+        reranker = HybridReranker(
+            vectorstore=vectorstore,
+            reranker_model=settings.reranker_model if retrieval_mode in ("dense_rerank", "hybrid_rerank") else None,
+        )
+    if answer_llm is None:
+        answer_llm = _create_eval_llm(GROQ_MODEL)
+    if judge_llm is None:
+        judge_llm = _create_eval_llm(resolved_judge_model)
+    configure_search_backend(vectorstore=vectorstore, reranker=reranker, settings=settings)
+    return settings, resolved_judge_model, embeddings, vectorstore, reranker, answer_llm, judge_llm
+
+
+def _run_guarded_agent_pass(
+    items: list[dict[str, Any]],
+    *,
+    answer_llm: ChatOpenAI,
+    judge_llm: ChatOpenAI,
+    embeddings: Any,
+    include_calculate: bool,
+    delay_seconds: float,
+    agent_timeout_seconds: float,
+    run_prefix: str = "eval",
+) -> list[dict[str, Any]]:
+    """Execute one guarded agent evaluation pass (2 tools or 3 tools) across dataset items."""
+    agent_tools = get_rag_tools(include_calculate=include_calculate)
+    agent_allowed = get_allowed_tools(include_calculate=include_calculate)
+
+    agentic_items: list[dict[str, Any]] = []
+    for idx, item in enumerate(items, start=1):
+        expected_pages = list(item.get("source_pages") or item.get("expected_pages") or [])
+        answerable = bool(item.get("answerable", True))
+        t0 = time.perf_counter()
+        verdict: JudgeVerdict | None = None
+        semantic_sim: float | None = None
+        item_error: str | None = None
+        generated_answer = ""
+        retrieved_pages: list[int] = []
+        tools_used: list[str] = []
+        calculate_calls = 0
+        model_calls = 0
+        tool_calls = 0
+        prompt_tokens = 0
+        completion_tokens = 0
+        total_tokens = 0
+        timed_out = False
+
+        try:
+            agent_res = run_guarded_agent(
+                item["question"],
+                model=answer_llm,
+                tools=agent_tools,
+                request_id=f"{run_prefix}-{item['id']}",
+                allowed_tools=agent_allowed,
+                timeout_seconds=agent_timeout_seconds,
+            )
+            generated_answer = agent_res.answer
+            tools_used = agent_res.tools_used
+            calculate_calls = sum(
+                1
+                for msg in agent_res.messages
+                if getattr(msg, "type", "") == "tool"
+                and getattr(msg, "status", None) != "error"
+                and getattr(msg, "name", None) == "calculate"
+            )
+            model_calls = agent_res.model_calls
+            tool_calls = agent_res.tool_calls
+            prompt_tokens = agent_res.input_tokens
+            completion_tokens = agent_res.output_tokens
+            total_tokens = agent_res.tokens_used
+            timed_out = agent_res.timed_out
+            retrieved_pages = [
+                s.page
+                for s in agent_res.sources
+                if isinstance(s.page, int) and not isinstance(s.page, bool)
+            ]
+            if answerable and generated_answer:
+                ans_vec = embeddings.embed_query(generated_answer)
+                gt_vec = embeddings.embed_query(item["ground_truth_answer"])
+                semantic_sim = round(cosine_similarity(ans_vec, gt_vec), 4)
+
+            agent_context = _collect_agent_context(agent_res.messages, agent_res.sources)
+            verdict = _judge_answer(
+                judge_llm,
+                answerable=answerable,
+                question=item["question"],
+                ground_truth_answer=item["ground_truth_answer"],
+                generated_answer=generated_answer,
+                retrieved_context=agent_context,
+            )
+        except Exception as exc:
+            item_error = str(exc)
+
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        unique_pages = list(dict.fromkeys(retrieved_pages))
+        expected_set = set(expected_pages)
+        matched_pages = [p for p in unique_pages if p in expected_set]
+        page_recall = (
+            round(len(matched_pages) / len(expected_set), 4)
+            if expected_set
+            else 1.0
+        )
+
+        agentic_items.append(
+            {
+                "id": item["id"],
+                "question": item["question"],
+                "expected_pages": expected_pages,
+                "retrieved_pages": unique_pages,
+                "page_hit": len(matched_pages) > 0 if expected_set else True,
+                "page_recall": page_recall,
+                "generated_answer": generated_answer,
+                "tools_used": tools_used,
+                "calculate_calls": calculate_calls,
+                "model_calls": model_calls,
+                "tool_calls": tool_calls,
+                "timed_out": timed_out,
+                "latency_ms": latency_ms,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": total_tokens,
+                "estimated_cost_usd": estimate_llm_cost_usd(GROQ_MODEL, prompt_tokens, completion_tokens) if total_tokens else 0.0,
+                "semantic_similarity": semantic_sim,
+                "judge": verdict.model_dump() if verdict else None,
+                "error": item_error,
+            }
+        )
+        if delay_seconds > 0 and idx < len(items):
+            time.sleep(delay_seconds)
+
+    return agentic_items
+
+
+def _summarize_agent_pass(agentic_items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute aggregate accuracy, retrieval, tool-call, token, latency, and cost metrics for an agent pass."""
+    count_q = len(agentic_items)
+    corr_vals = [a["judge"]["correctness"] for a in agentic_items if a["judge"]]
+    grd_vals = [a["judge"]["groundedness"] for a in agentic_items if a["judge"]]
+    rel_vals = [a["judge"]["relevance"] for a in agentic_items if a["judge"]]
+    rec_vals = [float(a["page_recall"]) for a in agentic_items]
+    hit_vals = [1.0 if a["page_hit"] else 0.0 for a in agentic_items]
+    lat_vals = [float(a["latency_ms"]) for a in agentic_items]
+    tot_tok = sum(int(a["total_tokens"]) for a in agentic_items)
+    tot_cost = round(sum(float(a["estimated_cost_usd"]) for a in agentic_items), 6)
+    mean_corr = _mean(corr_vals) or 0.0
+    calc_questions = sum(1 for a in agentic_items if int(a.get("calculate_calls", 0)) > 0)
+    tot_calc_calls = sum(int(a.get("calculate_calls", 0)) for a in agentic_items)
+
+    return {
+        "total_questions": count_q,
+        "scored_questions": len(corr_vals),
+        "mean_correctness": _mean(corr_vals),
+        "accuracy_pct": round((mean_corr / 5.0) * 100.0, 2) if corr_vals else None,
+        "pass_rate_4_plus": round(sum(1 for v in corr_vals if v >= 4) / len(corr_vals), 4) if corr_vals else None,
+        "mean_groundedness": _mean(grd_vals),
+        "mean_relevance": _mean(rel_vals),
+        "mean_semantic_similarity": _mean([float(a["semantic_similarity"]) for a in agentic_items if a["semantic_similarity"] is not None]),
+        "page_hit_rate": _mean(hit_vals),
+        "mean_page_recall": _mean(rec_vals),
+        "mean_model_calls": _mean([int(a["model_calls"]) for a in agentic_items]),
+        "mean_tool_calls": _mean([int(a["tool_calls"]) for a in agentic_items]),
+        "questions_using_calculate": calc_questions,
+        "total_calculate_calls": tot_calc_calls,
+        "total_tokens": tot_tok,
+        "mean_tokens_per_query": round(tot_tok / count_q, 2) if count_q else 0.0,
+        "mean_latency_ms": _mean(lat_vals),
+        "p95_latency_ms": _percentile(lat_vals, 0.95),
+        "total_cost_usd": tot_cost,
+        "cost_per_1000_queries_usd": round((tot_cost / count_q) * 1000.0, 4) if count_q else 0.0,
+    }
+
+
+def evaluate_calculate_decision(
+    two_tools_summary: dict[str, Any],
+    three_tools_summary: dict[str, Any],
+    *,
+    min_calculate_questions: int = 3,
+    max_token_overhead_pct: float = 10.0,
+) -> dict[str, Any]:
+    """Apply the Phase 4 keep/drop decision rule for the calculate tool."""
+    calc_questions = int(three_tools_summary.get("questions_using_calculate", 0))
+    total_calc_calls = int(three_tools_summary.get("total_calculate_calls", 0))
+    two_corr = float(two_tools_summary.get("mean_correctness") or 0.0)
+    three_corr = float(three_tools_summary.get("mean_correctness") or 0.0)
+    correctness_delta = round(three_corr - two_corr, 4)
+
+    two_tokens = int(two_tools_summary.get("total_tokens") or 0)
+    three_tokens = int(three_tools_summary.get("total_tokens") or 0)
+    token_delta = three_tokens - two_tokens
+    token_delta_pct = round((token_delta / two_tokens) * 100.0, 2) if two_tokens > 0 else 0.0
+
+    triggered_rules: list[str] = []
+    if calc_questions < min_calculate_questions:
+        triggered_rules.append(f"usage_lt_{min_calculate_questions} ({calc_questions}/{three_tools_summary.get('total_questions', 0)})")
+    if correctness_delta <= 0.0:
+        triggered_rules.append(f"no_correctness_gain ({correctness_delta:+0.4f})")
+    if token_delta_pct > max_token_overhead_pct:
+        triggered_rules.append(f"token_overhead_gt_{max_token_overhead_pct:g}pct ({token_delta_pct:+.2f}%)")
+
+    decision = "drop" if triggered_rules else "keep"
+    return {
+        "decision": decision,
+        "triggered_rules": triggered_rules,
+        "questions_using_calculate": calc_questions,
+        "total_calculate_calls": total_calc_calls,
+        "correctness_delta": correctness_delta,
+        "token_delta": token_delta,
+        "token_delta_pct": token_delta_pct,
+        "get_document_page_bounds": "1 <= page <= 30 (retained)",
+    }
+
+
+def run_rag_vs_agentic_comparison(
+    dataset_path: Path,
+    *,
+    split: str = "test",
+    k: int = 8,
+    limit: int | None = None,
+    delay_seconds: float = 0.3,
+    env: AppEnv = "prod",
+    variant: ChunkerVariant = "combined",
+    retrieval_mode: str = "hybrid_rerank",
+    candidate_k: int = 30,
+    context_token_budget: int = 1200,
+    judge_model: str | None = None,
+    agent_timeout_seconds: float = 60.0,
+    vectorstore: Any | None = None,
+    embeddings: Any | None = None,
+    reranker: HybridReranker | None = None,
+    answer_llm: ChatOpenAI | None = None,
+    judge_llm: ChatOpenAI | None = None,
+) -> dict[str, Any]:
+    """Run paired live LLM evaluation comparing Naive (single-shot) RAG vs guarded Agentic RAG."""
+    _settings, resolved_judge_model, embeddings, vectorstore, reranker, answer_llm, judge_llm = (
+        _init_eval_components(
+            env=env,
+            variant=variant,
+            retrieval_mode=retrieval_mode,
+            judge_model=judge_model,
+            vectorstore=vectorstore,
+            embeddings=embeddings,
+            reranker=reranker,
+            answer_llm=answer_llm,
+            judge_llm=judge_llm,
+        )
+    )
+
+    naive_report = run_evaluation(
+        dataset_path=dataset_path,
+        split=split,
+        k=k,
+        ks=[k],
+        mode="full",
+        use_judge=True,
+        limit=limit,
+        delay_seconds=delay_seconds,
+        env=env,
+        variant=variant,
+        retrieval_mode=retrieval_mode,
+        candidate_k=candidate_k,
+        judge_model=resolved_judge_model,
+        context_token_budget=context_token_budget,
+        vectorstore=vectorstore,
+        embeddings=embeddings,
+        reranker=reranker,
+        answer_llm=answer_llm,
+        judge_llm=judge_llm,
+    )
+
+    items = _load_dataset_items(dataset_path, split)
+    if limit is not None:
+        items = items[:limit]
+
+    agentic_items = _run_guarded_agent_pass(
+        items,
+        answer_llm=answer_llm,
+        judge_llm=judge_llm,
+        embeddings=embeddings,
+        include_calculate=False,
+        delay_seconds=delay_seconds,
+        agent_timeout_seconds=agent_timeout_seconds,
+        run_prefix="eval",
+    )
+
+    naive_by_id = {r.id: r for r in naive_report.results}
+    comparisons: list[dict[str, Any]] = []
+    agentic_wins = 0
+    naive_wins = 0
+    ties = 0
+
+    for a in agentic_items:
+        n = naive_by_id[a["id"]]
+        n_corr = n.judge.correctness if n.judge else None
+        a_corr = a["judge"]["correctness"] if a["judge"] else None
+        outcome = "unknown"
+        if n_corr is not None and a_corr is not None:
+            if a_corr > n_corr:
+                outcome = "agentic_win"
+                agentic_wins += 1
+            elif n_corr > a_corr:
+                outcome = "naive_win"
+                naive_wins += 1
+            else:
+                outcome = "tie"
+                ties += 1
+        comparisons.append(
+            {
+                "id": a["id"],
+                "question": a["question"],
+                "expected_pages": a["expected_pages"],
+                "naive": {
+                    "retrieved_pages": n.retrieved_pages[:k],
+                    "page_recall": n.page_recall,
+                    "generated_answer": n.generated_answer,
+                    "correctness": n_corr,
+                    "groundedness": n.judge.groundedness if n.judge else None,
+                    "relevance": n.judge.relevance if n.judge else None,
+                    "reason": n.judge.reason if n.judge else None,
+                    "semantic_similarity": n.semantic_similarity,
+                    "total_tokens": n.total_tokens,
+                    "latency_ms": round(n.retrieval_latency_ms + (n.generation_latency_ms or 0.0), 2),
+                    "estimated_cost_usd": n.estimated_cost_usd,
+                    "error": n.error,
+                },
+                "agentic": {
+                    "retrieved_pages": a["retrieved_pages"],
+                    "page_recall": a["page_recall"],
+                    "generated_answer": a["generated_answer"],
+                    "tools_used": a["tools_used"],
+                    "model_calls": a["model_calls"],
+                    "tool_calls": a["tool_calls"],
+                    "timed_out": a["timed_out"],
+                    "correctness": a_corr,
+                    "groundedness": a["judge"]["groundedness"] if a["judge"] else None,
+                    "relevance": a["judge"]["relevance"] if a["judge"] else None,
+                    "reason": a["judge"]["reason"] if a["judge"] else None,
+                    "semantic_similarity": a["semantic_similarity"],
+                    "total_tokens": a["total_tokens"],
+                    "latency_ms": a["latency_ms"],
+                    "estimated_cost_usd": a["estimated_cost_usd"],
+                    "error": a["error"],
+                },
+                "winner": outcome,
+            }
+        )
+
+    n_corr_vals = [c["naive"]["correctness"] for c in comparisons if c["naive"]["correctness"] is not None]
+    n_grd_vals = [c["naive"]["groundedness"] for c in comparisons if c["naive"]["groundedness"] is not None]
+    n_rel_vals = [c["naive"]["relevance"] for c in comparisons if c["naive"]["relevance"] is not None]
+    n_tot_lat = [
+        float(r.retrieval_latency_ms + (r.generation_latency_ms or 0.0))
+        for r in naive_report.results
+    ]
+    agentic_summary = _summarize_agent_pass(agentic_items)
+    n_mean_corr = _mean(n_corr_vals) or 0.0
+    a_mean_corr = float(agentic_summary["mean_correctness"] or 0.0)
+    n_mean_grd = _mean(n_grd_vals) or 0.0
+    a_mean_grd = float(agentic_summary["mean_groundedness"] or 0.0)
+    n_mean_rec = naive_report.summary.mean_page_recall or 0.0
+    a_mean_rec = float(agentic_summary["mean_page_recall"] or 0.0)
+
+    if a_mean_corr > n_mean_corr:
+        more_accurate = "agentic_rag"
+    elif n_mean_corr > a_mean_corr:
+        more_accurate = "naive_rag"
+    elif a_mean_grd > n_mean_grd:
+        more_accurate = "agentic_rag"
+    elif n_mean_grd > a_mean_grd:
+        more_accurate = "naive_rag"
+    elif a_mean_rec > n_mean_rec:
+        more_accurate = "agentic_rag"
+    elif n_mean_rec > a_mean_rec:
+        more_accurate = "naive_rag"
+    else:
+        more_accurate = "tie"
+
+    count_q = len(comparisons)
+    naive_summary = {
+        "total_questions": count_q,
+        "scored_questions": len(n_corr_vals),
+        "mean_correctness": _mean(n_corr_vals),
+        "accuracy_pct": round((n_mean_corr / 5.0) * 100.0, 2) if n_corr_vals else None,
+        "pass_rate_4_plus": round(sum(1 for v in n_corr_vals if v >= 4) / len(n_corr_vals), 4) if n_corr_vals else None,
+        "mean_groundedness": _mean(n_grd_vals),
+        "mean_relevance": _mean(n_rel_vals),
+        "mean_semantic_similarity": naive_report.summary.mean_semantic_similarity,
+        "page_hit_rate": naive_report.summary.page_hit_rate,
+        "mean_page_recall": naive_report.summary.mean_page_recall,
+        "total_tokens": naive_report.summary.total_tokens,
+        "mean_tokens_per_query": round(naive_report.summary.total_tokens / count_q, 2) if count_q else 0.0,
+        "mean_latency_ms": _mean(n_tot_lat),
+        "p95_latency_ms": _percentile(n_tot_lat, 0.95),
+        "total_cost_usd": round(sum(r.estimated_cost_usd for r in naive_report.results), 6),
+        "cost_per_1000_queries_usd": naive_report.summary.cost_per_1000_queries_usd,
+    }
+
+    return {
+        "git_commit": _get_git_commit(),
+        "dataset_path": str(dataset_path.relative_to(REPO_ROOT)) if dataset_path.is_relative_to(REPO_ROOT) else dataset_path.name,
+        "split": split,
+        "env": env,
+        "variant": variant,
+        "retrieval_mode": retrieval_mode,
+        "k": k,
+        "context_token_budget": context_token_budget,
+        "generation_model": GROQ_MODEL,
+        "judge_model": resolved_judge_model,
+        "more_accurate": more_accurate,
+        "comparison_delta": {
+            "correctness_diff_agentic_minus_naive": round(a_mean_corr - n_mean_corr, 4),
+            "groundedness_diff_agentic_minus_naive": round(a_mean_grd - n_mean_grd, 4),
+            "page_recall_diff_agentic_minus_naive": round(a_mean_rec - n_mean_rec, 4),
+            "agentic_wins": agentic_wins,
+            "naive_wins": naive_wins,
+            "ties": ties,
+        },
+        "naive_rag": naive_summary,
+        "agentic_rag": agentic_summary,
+        "results": comparisons,
+    }
+
+
+def run_tool_experiment(
+    dataset_path: Path,
+    *,
+    split: str = "test",
+    k: int = 8,
+    limit: int | None = None,
+    delay_seconds: float = 0.3,
+    env: AppEnv = "prod",
+    variant: ChunkerVariant = "combined",
+    retrieval_mode: str = "hybrid_rerank",
+    judge_model: str | None = None,
+    agent_timeout_seconds: float = 60.0,
+    vectorstore: Any | None = None,
+    embeddings: Any | None = None,
+    reranker: HybridReranker | None = None,
+    answer_llm: ChatOpenAI | None = None,
+    judge_llm: ChatOpenAI | None = None,
+) -> dict[str, Any]:
+    """Run guarded Agentic RAG twice (2 tools vs 3 tools with calculate) and apply keep/drop decision rule."""
+    _settings, resolved_judge_model, embeddings, _vs, _rr, answer_llm, judge_llm = (
+        _init_eval_components(
+            env=env,
+            variant=variant,
+            retrieval_mode=retrieval_mode,
+            judge_model=judge_model,
+            vectorstore=vectorstore,
+            embeddings=embeddings,
+            reranker=reranker,
+            answer_llm=answer_llm,
+            judge_llm=judge_llm,
+        )
+    )
+
+    items = _load_dataset_items(dataset_path, split)
+    if limit is not None:
+        items = items[:limit]
+
+    two_items = _run_guarded_agent_pass(
+        items,
+        answer_llm=answer_llm,
+        judge_llm=judge_llm,
+        embeddings=embeddings,
+        include_calculate=False,
+        delay_seconds=delay_seconds,
+        agent_timeout_seconds=agent_timeout_seconds,
+        run_prefix="tool2",
+    )
+    three_items = _run_guarded_agent_pass(
+        items,
+        answer_llm=answer_llm,
+        judge_llm=judge_llm,
+        embeddings=embeddings,
+        include_calculate=True,
+        delay_seconds=delay_seconds,
+        agent_timeout_seconds=agent_timeout_seconds,
+        run_prefix="tool3",
+    )
+
+    two_summary = _summarize_agent_pass(two_items)
+    three_summary = _summarize_agent_pass(three_items)
+    decision_payload = evaluate_calculate_decision(two_summary, three_summary)
+
+    two_by_id = {item["id"]: item for item in two_items}
+    paired_results = [
+        {
+            "id": t3["id"],
+            "question": t3["question"],
+            "expected_pages": t3["expected_pages"],
+            "two_tools": two_by_id[t3["id"]],
+            "three_tools": t3,
+        }
+        for t3 in three_items
+    ]
+
+    return {
+        "git_commit": _get_git_commit(),
+        "dataset_path": str(dataset_path.relative_to(REPO_ROOT)) if dataset_path.is_relative_to(REPO_ROOT) else dataset_path.name,
+        "split": split,
+        "env": env,
+        "variant": variant,
+        "retrieval_mode": retrieval_mode,
+        "k": k,
+        "generation_model": GROQ_MODEL,
+        "judge_model": resolved_judge_model,
+        **decision_payload,
+        "two_tools": two_summary,
+        "three_tools": three_summary,
+        "results": paired_results,
+    }
 
 
 def check_thresholds_and_write_summary(
@@ -679,6 +1264,8 @@ def main() -> None:
     parser.add_argument("--rebuild", action="store_true")
     parser.add_argument("--compare-variants", action="store_true")
     parser.add_argument("--compare-retrieval-modes", action="store_true", help="Compare dense, hybrid, dense_rerank, hybrid_rerank")
+    parser.add_argument("--compare-agentic", action="store_true", help="Compare Naive (single-shot) RAG vs guarded Agentic RAG with live LLM & judge")
+    parser.add_argument("--compare-tools", action="store_true", help="Run 2-tool vs 3-tool (+calculate) experiment on guarded Agentic RAG")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--delay", type=float, default=0.3)
     parser.add_argument("--output", type=Path, default=None)
@@ -686,6 +1273,68 @@ def main() -> None:
     parser.add_argument("--min-recall-at-5", type=float, default=None, help="Fail if Recall@5 falls below this value")
     parser.add_argument("--summary-file", type=Path, default=None, help="Optional Markdown file (e.g. $GITHUB_STEP_SUMMARY)")
     args = parser.parse_args()
+
+    if args.compare_tools:
+        payload = run_tool_experiment(
+            dataset_path=args.dataset,
+            split=args.split,
+            k=args.k or 8,
+            limit=args.limit,
+            delay_seconds=args.delay,
+            env=args.env,
+            variant=args.variant,
+            retrieval_mode=args.retrieval_mode,
+            judge_model=args.judge_model,
+        )
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        print(
+            json.dumps(
+                {
+                    "decision": payload["decision"],
+                    "triggered_rules": payload["triggered_rules"],
+                    "questions_using_calculate": payload["questions_using_calculate"],
+                    "total_calculate_calls": payload["total_calculate_calls"],
+                    "correctness_delta": payload["correctness_delta"],
+                    "token_delta_pct": payload["token_delta_pct"],
+                    "two_tools": payload["two_tools"],
+                    "three_tools": payload["three_tools"],
+                },
+                indent=2,
+            )
+        )
+        return
+
+    if args.compare_agentic:
+        payload = run_rag_vs_agentic_comparison(
+            dataset_path=args.dataset,
+            split=args.split,
+            k=args.k or 8,
+            limit=args.limit,
+            delay_seconds=args.delay,
+            env=args.env,
+            variant=args.variant,
+            retrieval_mode=args.retrieval_mode,
+            candidate_k=args.candidate_k,
+            context_token_budget=args.context_token_budget,
+            judge_model=args.judge_model,
+        )
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        print(
+            json.dumps(
+                {
+                    "more_accurate": payload["more_accurate"],
+                    "comparison_delta": payload["comparison_delta"],
+                    "naive_rag": payload["naive_rag"],
+                    "agentic_rag": payload["agentic_rag"],
+                },
+                indent=2,
+            )
+        )
+        return
 
     if args.compare_retrieval_modes:
         settings = get_settings(env=args.env, chunker_variant=args.variant)

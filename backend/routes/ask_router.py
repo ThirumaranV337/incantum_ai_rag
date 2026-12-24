@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -18,7 +18,11 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col
 import tiktoken
 
-from config import get_settings
+from config import (
+    DEFAULT_OPENROUTER_PROVIDER_ORDER,
+    build_openrouter_extra_body,
+    get_settings,
+)
 from database import get_session, save_trace_spans
 from logger.logger import log_stage, logging, redact_text, scrub_pii
 from model.ask_router_models import AgentReplay, SSEDoneEvent, SSEErrorEvent, SSESourcesEvent, SSETokenEvent, SourceChunk, replay
@@ -33,7 +37,7 @@ from rag_components.hybrid_reranker import HybridReranker
 from rag_components.source_utils import extract_sources_from_documents
 from routes.auth import verify_api_key
 from routes.rate_limit import get_ask_rate_limit, is_ask_rate_limit_exempt, limiter
-from routes.traces_router import check_and_log_alerts
+from routes.traces_router import check_and_log_alerts, schedule_background_online_eval
 from tool.guardrails import DEFAULT_AGENT_TIMEOUT_SECONDS, get_allowed_tools, run_guarded_agent
 from tool.rag_tool import configure_search_backend, get_rag_tools
 
@@ -45,8 +49,8 @@ router = APIRouter(prefix="/ask", tags=["ask"])
 IDEMPOTENCY_TTL = timedelta(minutes=5)
 DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GROQ_MODEL = "openai/gpt-oss-120b"
-DEFAULT_OPENROUTER_PROVIDER_ORDER: tuple[str, ...] = ("deepinfra", "nebius", "coreweave", "parasail")
 PROMPT_TEMPLATE_VERSION = "v2-hardened"
+_ = DEFAULT_OPENROUTER_PROVIDER_ORDER
 
 
 def _format_chunk(idx: int, doc: Any) -> str:
@@ -157,30 +161,58 @@ def _build_messages(question: str, documents: list[Any]) -> list[SystemMessage |
     ]
 
 
-def build_openrouter_extra_body(
-    base_url: str,
+def _record_post_answer_observability(
     *,
-    require_parameters: bool = True,
-    reasoning_effort: str | None = None,
-) -> dict[str, Any] | None:
-    """Return OpenRouter provider-routing options when base_url targets openrouter.ai."""
-    if "openrouter.ai" not in base_url.lower():
-        return None
-    raw_order = os.getenv("OPENROUTER_PROVIDER_ORDER", "").strip()
-    providers = (
-        [part.strip() for part in raw_order.split(",") if part.strip()]
-        if raw_order
-        else list(DEFAULT_OPENROUTER_PROVIDER_ORDER)
-    )
-    extra: dict[str, Any] = {
-        "provider": {
-            "order": providers,
-            "require_parameters": require_parameters,
-        }
-    }
-    if reasoning_effort:
-        extra["reasoning"] = {"effort": reasoning_effort}
-    return extra
+    session: Any,
+    background_tasks: BackgroundTasks | None,
+    spans: list[TraceSpanRecord],
+    request_id: str,
+    settings: Any,
+    normalized_question: str,
+    answer_text: str,
+    sources: list[SourceChunk],
+    prompt_tokens: int,
+    completion_tokens: int,
+    cache_enabled: bool,
+    cache_ttl: int,
+    cache_key: str,
+    allow_cache: bool,
+) -> None:
+    """Persist spans, update TTL answer cache, sample online eval rows, and trigger background judging."""
+    save_trace_spans(session, spans)
+    if allow_cache and cache_enabled and cache_ttl > 0 and answer_text and hasattr(session, "merge"):
+        session.merge(
+            AnswerCacheRecord(
+                cache_key=cache_key,
+                normalized_question=scrub_pii(normalized_question)[:1000],
+                answer=answer_text,
+                sources_json=[s.model_dump() for s in sources],
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                created_at=utcnow(),
+                expires_at=utcnow() + timedelta(seconds=cache_ttl),
+            )
+        )
+        session.commit()
+    sample_rate = float(getattr(settings, "online_eval_sample_rate", 0.0))
+    if answer_text and hasattr(session, "merge") and _should_sample_trace(request_id, sample_rate):
+        session.merge(
+            OnlineEvalRecord(
+                request_id=request_id,
+                sample_reason="rate",
+                scrubbed_question=scrub_pii(normalized_question)[:1000],
+                scrubbed_answer=scrub_pii(answer_text)[:1500],
+            )
+        )
+        session.commit()
+        schedule_background_online_eval(
+            background_tasks,
+            request_id=request_id,
+            settings=settings,
+            session=session,
+        )
+    if settings is not None and hasattr(session, "exec"):
+        check_and_log_alerts(session, settings, request_id)
 
 
 def _create_groq_llm(*, streaming: bool = True) -> ChatOpenAI:##creating the chat completions call to open ai model
@@ -314,6 +346,7 @@ def release_key(session: Session, key: str) -> None:
 @limiter.limit(get_ask_rate_limit, exempt_when=is_ask_rate_limit_exempt)
 async def ask_question(
     request: Request,
+    background_tasks: BackgroundTasks,
     question: str | None = Query(None, max_length=1000, description="Ask any question about our company"),
     agentic: bool = Query(False, description="Use guarded LangChain ChatOpenAI agent with RAG tools"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -520,34 +553,22 @@ async def ask_question(
                     )
                 ]
                 try:
-                    save_trace_spans(session, agent_spans)
-                    if cache_enabled and cache_ttl > 0 and answer_text and not agent_res.timed_out and hasattr(session, "merge"):
-                        session.merge(
-                            AnswerCacheRecord(
-                                cache_key=cache_key,
-                                normalized_question=scrub_pii(normalized_question)[:1000],
-                                answer=answer_text,
-                                sources_json=[s.model_dump() for s in agent_sources],
-                                prompt_tokens=prompt_tokens,
-                                completion_tokens=completion_tokens,
-                                created_at=utcnow(),
-                                expires_at=utcnow() + timedelta(seconds=cache_ttl),
-                            )
-                        )
-                        session.commit()
-                    sample_rate = float(getattr(settings, "online_eval_sample_rate", 0.0))
-                    if answer_text and hasattr(session, "merge") and _should_sample_trace(request_id, sample_rate):
-                        session.merge(
-                            OnlineEvalRecord(
-                                request_id=request_id,
-                                sample_reason="rate",
-                                scrubbed_question=scrub_pii(normalized_question)[:1000],
-                                scrubbed_answer=scrub_pii(answer_text)[:1500],
-                            )
-                        )
-                        session.commit()
-                    if settings is not None and hasattr(session, "exec"):
-                        check_and_log_alerts(session, settings, request_id)
+                    _record_post_answer_observability(
+                        session=session,
+                        background_tasks=background_tasks,
+                        spans=agent_spans,
+                        request_id=request_id,
+                        settings=settings,
+                        normalized_question=normalized_question,
+                        answer_text=answer_text,
+                        sources=agent_sources,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        cache_enabled=cache_enabled,
+                        cache_ttl=cache_ttl,
+                        cache_key=cache_key,
+                        allow_cache=not agent_res.timed_out,
+                    )
                 except Exception:
                     logger.exception("request_id=%s failed saving agentic trace spans", request_id)
 
@@ -870,34 +891,22 @@ async def ask_question(
                 )
             )
             try:
-                save_trace_spans(session, pending_spans)
-                if cache_enabled and cache_ttl > 0 and answer_text and hasattr(session, "merge"):
-                    session.merge(
-                        AnswerCacheRecord(
-                            cache_key=cache_key,
-                            normalized_question=scrub_pii(normalized_question)[:1000],
-                            answer=answer_text,
-                            sources_json=[s.model_dump() for s in sources],
-                            prompt_tokens=prompt_tokens,
-                            completion_tokens=completion_tokens,
-                            created_at=utcnow(),
-                            expires_at=utcnow() + timedelta(seconds=cache_ttl),
-                        )
-                    )
-                    session.commit()
-                sample_rate = float(getattr(settings, "online_eval_sample_rate", 0.0))
-                if answer_text and hasattr(session, "merge") and _should_sample_trace(request_id, sample_rate):
-                    session.merge(
-                        OnlineEvalRecord(
-                            request_id=request_id,
-                            sample_reason="rate",
-                            scrubbed_question=scrub_pii(normalized_question)[:1000],
-                            scrubbed_answer=scrub_pii(answer_text)[:1500],
-                        )
-                    )
-                    session.commit()
-                if settings is not None and hasattr(session, "exec"):
-                    check_and_log_alerts(session, settings, request_id)
+                _record_post_answer_observability(
+                    session=session,
+                    background_tasks=background_tasks,
+                    spans=pending_spans,
+                    request_id=request_id,
+                    settings=settings,
+                    normalized_question=normalized_question,
+                    answer_text=answer_text,
+                    sources=sources,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    cache_enabled=cache_enabled,
+                    cache_ttl=cache_ttl,
+                    cache_key=cache_key,
+                    allow_cache=True,
+                )
             except Exception:
                 logger.exception("request_id=%s failed saving trace spans", request_id)
 
@@ -972,4 +981,5 @@ async def ask_question(
         event_stream(),
         media_type="text/event-stream",
         headers=_sse_headers(request_id),
+        background=background_tasks,
     )

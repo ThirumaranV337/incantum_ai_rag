@@ -1,0 +1,1378 @@
+{
+  "git_commit": "9f72af5",
+  "dataset_path": "rag_vs_agentic_multihop.json",
+  "split": "test",
+  "env": "prod",
+  "variant": "combined",
+  "retrieval_mode": "hybrid_rerank",
+  "k": 8,
+  "generation_model": "openai/gpt-oss-120b",
+  "judge_model": "qwen/qwen3.8-27b",
+  "decision": "drop",
+  "triggered_rules": [
+    "usage_lt_3 (0/15)",
+    "token_overhead_gt_10pct (+11.78%)"
+  ],
+  "questions_using_calculate": 0,
+  "total_calculate_calls": 0,
+  "correctness_delta": 0.4,
+  "token_delta": 7425,
+  "token_delta_pct": 11.78,
+  "get_document_page_bounds": "1 <= page <= 30 (retained)",
+  "two_tools": {
+    "total_questions": 15,
+    "scored_questions": 15,
+    "mean_correctness": 4.3333,
+    "accuracy_pct": 86.67,
+    "pass_rate_4_plus": 0.8,
+    "mean_groundedness": 4.6,
+    "mean_relevance": 4.6,
+    "mean_semantic_similarity": 0.7561,
+    "page_hit_rate": 1.0,
+    "mean_page_recall": 0.9444,
+    "mean_model_calls": 2.7333,
+    "mean_tool_calls": 1.8,
+    "questions_using_calculate": 0,
+    "total_calculate_calls": 0,
+    "total_tokens": 63014,
+    "mean_tokens_per_query": 4200.93,
+    "mean_latency_ms": 16406.3807,
+    "p95_latency_ms": 31603.3,
+    "total_cost_usd": 0.011916,
+    "cost_per_1000_queries_usd": 0.7944
+  },
+  "three_tools": {
+    "total_questions": 15,
+    "scored_questions": 15,
+    "mean_correctness": 4.7333,
+    "accuracy_pct": 94.67,
+    "pass_rate_4_plus": 0.9333,
+    "mean_groundedness": 4.7333,
+    "mean_relevance": 4.7333,
+    "mean_semantic_similarity": 0.7874,
+    "page_hit_rate": 1.0,
+    "mean_page_recall": 0.9444,
+    "mean_model_calls": 2.8667,
+    "mean_tool_calls": 1.9333,
+    "questions_using_calculate": 0,
+    "total_calculate_calls": 0,
+    "total_tokens": 70439,
+    "mean_tokens_per_query": 4695.93,
+    "mean_latency_ms": 29495.2893,
+    "p95_latency_ms": 47712.95,
+    "total_cost_usd": 0.012932,
+    "cost_per_1000_queries_usd": 0.8621
+  },
+  "results": [
+    {
+      "id": "mhop-001",
+      "question": "How many employees work in Customer Success and Support at Incantum AI, which office hosts one of the two support shifts, and what email address and ticket management tool are used to handle customer tickets?",
+      "expected_pages": [
+        4,
+        18
+      ],
+      "two_tools": {
+        "id": "mhop-001",
+        "question": "How many employees work in Customer Success and Support at Incantum AI, which office hosts one of the two support shifts, and what email address and ticket management tool are used to handle customer tickets?",
+        "expected_pages": [
+          4,
+          18
+        ],
+        "retrieved_pages": [
+          18,
+          24,
+          11,
+          20,
+          4,
+          3,
+          9,
+          26,
+          2
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "Per-question token budget exceeded (10743/8000 tokens).",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 5,
+        "tool_calls": 5,
+        "timed_out": false,
+        "latency_ms": 29283.27,
+        "prompt_tokens": 10489,
+        "completion_tokens": 254,
+        "total_tokens": 10743,
+        "estimated_cost_usd": 0.00172575,
+        "semantic_similarity": 0.1762,
+        "judge": {
+          "correctness": 1,
+          "groundedness": 1,
+          "relevance": 1,
+          "refused_appropriately": null,
+          "reason": "The generated answer is a system error message ('Per-question token budget exceeded') rather than an actual response. It provides no information about headcount, office location, email address, or ticket management tool, despite all of this information being available in the retrieved context."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-001",
+        "question": "How many employees work in Customer Success and Support at Incantum AI, which office hosts one of the two support shifts, and what email address and ticket management tool are used to handle customer tickets?",
+        "expected_pages": [
+          4,
+          18
+        ],
+        "retrieved_pages": [
+          18,
+          24,
+          11,
+          20,
+          3,
+          28,
+          19
+        ],
+        "page_hit": true,
+        "page_recall": 0.5,
+        "generated_answer": "Per-question token budget exceeded (11267/8000 tokens).",
+        "tools_used": [
+          "search_docs",
+          "get_document"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 5,
+        "tool_calls": 5,
+        "timed_out": false,
+        "latency_ms": 27672.98,
+        "prompt_tokens": 11009,
+        "completion_tokens": 258,
+        "total_tokens": 11267,
+        "estimated_cost_usd": 0.00180615,
+        "semantic_similarity": 0.1804,
+        "judge": {
+          "correctness": 1,
+          "groundedness": 1,
+          "relevance": 1,
+          "refused_appropriately": null,
+          "reason": "The generated answer is a system error message ('Per-question token budget exceeded') rather than an actual response. It contains no information addressing any part of the question (employee count, office location, email address, or ticket management tool)."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-002",
+      "question": "When do Incantum AI performance reviews take place, what do ratings 4 and 5 mean on the review scale, and what are the four company values that evidence for those top ratings must be tied to?",
+      "expected_pages": [
+        3,
+        8
+      ],
+      "two_tools": {
+        "id": "mhop-002",
+        "question": "When do Incantum AI performance reviews take place, what do ratings 4 and 5 mean on the review scale, and what are the four company values that evidence for those top ratings must be tied to?",
+        "expected_pages": [
+          3,
+          8
+        ],
+        "retrieved_pages": [
+          3,
+          8,
+          5
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**When performance reviews occur**  \n- Incantum\u202fAI conducts performance reviews **twice a year, in April and October**\u30102\u2020L1-L3\u3011.  \n\n**What ratings\u202f4 and\u202f5 mean**  \n- The review scale is 1\u202f\u2013\u202f5:  \n  - **4\u202f=\u202fExceeds expectations**  \n  - **5\u202f=\u202fOutstanding**\u30102\u2020L1-L3\u3011.  \n\n**Company values that evidence for top ratings must be tied to**  \nIncantum\u202fAI uses four core values in hiring rubrics and performance\u2011review calibration. Evidence for a rating of\u202f4 or\u202f5 must be linked to these values\u30101\u2020L1-L5\u3011:\n\n1. **Cite your sources** \u2013 all claims must be traceable to evidence.  \n2. **Ship small, ship often** \u2013 favor many small releases over rare large ones.  \n3. **Own the outcome** \u2013 teams are accountable for results, not just tasks.  \n4. **Be kind and direct** \u2013 give honest feedback promptly and respectfully.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 10504.4,
+        "prompt_tokens": 1693,
+        "completion_tokens": 287,
+        "total_tokens": 1980,
+        "estimated_cost_usd": 0.00042615,
+        "semantic_similarity": 0.7349,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies all three components: reviews in April and October, ratings 4=Exceeds and 5=Outstanding, and the four company values. All claims are directly supported by Chunk 2 (review schedule and scale) and Chunk 1 (company values). The answer is well-structured and fully relevant to the question."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-002",
+        "question": "When do Incantum AI performance reviews take place, what do ratings 4 and 5 mean on the review scale, and what are the four company values that evidence for those top ratings must be tied to?",
+        "expected_pages": [
+          3,
+          8
+        ],
+        "retrieved_pages": [
+          3,
+          8,
+          5
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**When performance reviews occur**  \n- Incantum\u202fAI conducts performance reviews **twice a year, in April and October**\u30102\u2020L1-L3\u3011.  \n\n**What ratings\u202f4 and\u202f5 mean**  \n- The review scale is 1\u202f\u2013\u202f5:  \n  - **4\u202f=\u202fExceeds expectations**  \n  - **5\u202f=\u202fOutstanding**\u30102\u2020L1-L3\u3011.  \n\n**Four company values that evidence for top ratings must be tied to**  \nIncantum\u202fAI\u2019s performance\u2011review evidence must align with its four core values\u30101\u2020L1-L4\u3011:\n\n1. **Cite your sources** \u2013 all claims must be traceable to evidence.  \n2. **Ship small, ship often** \u2013 favor many small releases over rare large ones.  \n3. **Own the outcome** \u2013 teams are accountable for results, not just tasks.  \n4. **Be kind and direct** \u2013 give honest feedback promptly and respectfully.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 11835.61,
+        "prompt_tokens": 1781,
+        "completion_tokens": 270,
+        "total_tokens": 2051,
+        "estimated_cost_usd": 0.00042915,
+        "semantic_similarity": 0.6753,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies all three components: reviews in April and October, ratings 4=Exceeds and 5=Outstanding, and the four company values. All claims are directly supported by Chunk 2 (review schedule and scale) and Chunk 1 (company values). The only minor deviation is 'Exceeds expectations' vs the source's 'Exceeds,' which is semantically equivalent and does not affect correctness."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-003",
+      "question": "Which customer highlight uses Incantum Vault to redact account numbers (and how many seats do they have), and if a customer on the Team plan adds both Lens and Vault, what does each add-on cost per seat per month?",
+      "expected_pages": [
+        5,
+        22
+      ],
+      "two_tools": {
+        "id": "mhop-003",
+        "question": "Which customer highlight uses Incantum Vault to redact account numbers (and how many seats do they have), and if a customer on the Team plan adds both Lens and Vault, what does each add-on cost per seat per month?",
+        "expected_pages": [
+          5,
+          22
+        ],
+        "retrieved_pages": [
+          12,
+          5,
+          11,
+          30,
+          22,
+          21,
+          23
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Customer highlight that uses Incantum\u202fVault to redact account numbers**\n\n- **Customer:** Tallow\u202fBank (Financial services)  \n- **Seats:** 2,100  \n- **Use case:** Adopted Vault to redact account numbers before indexing; passed internal audit with no findings.  \n\n**Add\u2011on pricing for a Team\u2011plan workspace**\n\n| Add\u2011on | Cost per seat per month (Team plan) |\n|--------|--------------------------------------|\n| Lens   | USD\u202f6 |\n| Vault  | USD\u202f8 |\n\nSo, if a Team\u2011plan customer adds both Lens and Vault, the extra charge is **USD\u202f6\u202f+\u202fUSD\u202f8 = USD\u202f14 per seat per month**.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 15959.64,
+        "prompt_tokens": 4223,
+        "completion_tokens": 313,
+        "total_tokens": 4536,
+        "estimated_cost_usd": 0.00082125,
+        "semantic_similarity": 0.8623,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies Tallow Bank with 2,100 seats in financial services, accurately describes the Vault use case (redact account numbers before indexing, passed internal audit with no findings), and correctly states the add-on prices (Lens: USD 6, Vault: USD 8 per seat per month on Team plan). All claims are directly supported by the retrieved context chunks."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-003",
+        "question": "Which customer highlight uses Incantum Vault to redact account numbers (and how many seats do they have), and if a customer on the Team plan adds both Lens and Vault, what does each add-on cost per seat per month?",
+        "expected_pages": [
+          5,
+          22
+        ],
+        "retrieved_pages": [
+          12,
+          5,
+          11,
+          30,
+          22,
+          21,
+          23
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Customer highlight that uses Incantum\u202fVault to redact account numbers**\n\n- **Customer:** Tallow\u202fBank (Financial services)  \n- **Seats:** 2,100  \n- **Use case:** Adopted Vault to redact account numbers before indexing; passed internal audit with no findings.  \n\n**Add\u2011on pricing for a Team\u2011plan customer who adds both Lens and Vault**\n\n| Add\u2011on | Cost per seat per month |\n|--------|------------------------|\n| Lens (Team\u2011plan add\u2011on) | **USD\u202f6** |\n| Vault (Team\u2011plan add\u2011on) | **USD\u202f8** |\n\nThus, a Team\u2011plan customer adding both Lens and Vault would pay **USD\u202f6\u202f+\u202fUSD\u202f8\u202f=\u202fUSD\u202f14 per seat per month** for the two add\u2011ons.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 16119.22,
+        "prompt_tokens": 4459,
+        "completion_tokens": 326,
+        "total_tokens": 4785,
+        "estimated_cost_usd": 0.00086445,
+        "semantic_similarity": 0.8514,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies Tallow Bank (2,100 seats, financial services) as the customer using Vault to redact account numbers, and accurately states the add-on prices (Lens: USD 6, Vault: USD 8 per seat per month on Team plan). All claims are directly supported by the retrieved context chunks."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-004",
+      "question": "Which engineering teams are based at the Northport hub, and which specific production services listed in the Engineering Runbook does each of those teams own?",
+      "expected_pages": [
+        4,
+        24
+      ],
+      "two_tools": {
+        "id": "mhop-004",
+        "question": "Which engineering teams are based at the Northport hub, and which specific production services listed in the Engineering Runbook does each of those teams own?",
+        "expected_pages": [
+          4,
+          24
+        ],
+        "retrieved_pages": [
+          4,
+          6,
+          3,
+          24,
+          27,
+          26,
+          2
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Engineering teams located at the Northport hub**\n\n| Northport engineering hub | Teams listed in the company documents |\n|---------------------------|----------------------------------------|\n| Northport (main engineering hub) | \u2022 Platform Engineering  <br>\u2022 Machine\u202fLearning  <br>\u2022 Site Reliability Engineering (SRE) |\n\n*Source:* The company overview (page\u202f4) states that \u201cNorthport is the main engineering hub, home to Platform Engineering, Machine Learning, and Site Reliability Engineering (SRE).\u201d\n\n---\n\n**Production services owned by each team**\n\nThe Engineering Runbook (pages\u202f24\u201127) describes the runbook itself as being owned by **Site Reliability Engineering (SRE)**, but it does **not** provide a detailed list of the individual production services and which team is responsible for each one. No other sections of the available documents enumerate the production services and map them to Platform Engineering, Machine Learning, or SRE.\n\n**Therefore, based on the current Incantum AI documentation, the specific production services owned by each of the Northport engineering teams are not listed.** If you need that mapping, you may need to consult additional internal documentation that enumerates service ownership.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 21804.47,
+        "prompt_tokens": 3964,
+        "completion_tokens": 403,
+        "total_tokens": 4367,
+        "estimated_cost_usd": 0.0008364,
+        "semantic_similarity": 0.7105,
+        "judge": {
+          "correctness": 2,
+          "groundedness": 4,
+          "relevance": 4,
+          "refused_appropriately": null,
+          "reason": "The answer correctly identifies the three teams at Northport (Platform Engineering, Machine Learning, SRE) with proper sourcing. However, it fails to provide the specific service-to-team ownership mapping (api-gateway, query-service, ingest-workers \u2192 Platform Engineering; retrieval-service, rerank-service \u2192 ML; index-store \u2192 SRE) that the ground truth contains. The answer honestly states this mapping is not found in the retrieved context, which is grounded in the chunks provided, but the retrieval appears to have missed the relevant section. The answer is well-structured and relevant but incomplete on the second half of the question."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-004",
+        "question": "Which engineering teams are based at the Northport hub, and which specific production services listed in the Engineering Runbook does each of those teams own?",
+        "expected_pages": [
+          4,
+          24
+        ],
+        "retrieved_pages": [
+          4,
+          6,
+          3,
+          24,
+          27,
+          25,
+          14
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Engineering teams located at the Northport hub**\n\n| Engineering team (based in Northport) | Production services it owns (as listed in the Engineering Runbook) |\n|---------------------------------------|--------------------------------------------------------------------|\n| **Platform Engineering** | \u2022\u202fapi\u2011gateway\u202f\u2013 authentication, rate\u2011limiting, routing  <br>\u2022\u202fquery\u2011service\u202f\u2013 orchestrates retrieval, reranking, generation  <br>\u2022\u202fingest\u2011workers\u202f\u2013 parsing, OCR, chunking, embedding |\n| **Machine Learning** | \u2022\u202fretrieval\u2011service\u202f\u2013 hybrid search over vector and keyword indexes  <br>\u2022\u202frerank\u2011service\u202f\u2013 hosts *inc\u2011rerank\u2011v2* |\n| **Site Reliability Engineering (SRE)** | \u2022\u202findex\u2011store\u202f\u2013 HNSW vector index and BM25 index (primary plus two replicas) |\n\nThese three teams\u2014Platform Engineering, Machine Learning, and SRE\u2014are explicitly identified in the company overview as the groups that make up the **Northport engineering hub**\u30100\u2020Chunk\u202f1\u3011, and the same teams are shown in the Engineering Runbook\u2019s Service Topology table as the owners of the listed production services\u30101\u2020Chunk\u202f1\u3011.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 31230.79,
+        "prompt_tokens": 4038,
+        "completion_tokens": 362,
+        "total_tokens": 4400,
+        "estimated_cost_usd": 0.0008229,
+        "semantic_similarity": 0.8139,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies all three teams at the Northport hub (Platform Engineering, Machine Learning, SRE) and accurately maps each team to its owned production services (api-gateway, query-service, ingest-workers; retrieval-service, rerank-service; index-store respectively). All claims are directly supported by the retrieved context (Company Overview page 4 and Engineering Runbook Service Topology table). The additional service descriptions are also grounded in the source material."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-005",
+      "question": "Which plan includes Bring Your Own Key (BYOK) and a single-tenant deployment option, what minimum seat count and annual single-tenant platform fee apply, and how quickly does a workspace become unreadable after a customer revokes its key?",
+      "expected_pages": [
+        11,
+        21,
+        22
+      ],
+      "two_tools": {
+        "id": "mhop-005",
+        "question": "Which plan includes Bring Your Own Key (BYOK) and a single-tenant deployment option, what minimum seat count and annual single-tenant platform fee apply, and how quickly does a workspace become unreadable after a customer revokes its key?",
+        "expected_pages": [
+          11,
+          21,
+          22
+        ],
+        "retrieved_pages": [
+          11,
+          22,
+          21,
+          27
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Plan:**\u202fEnterprise  \n\n**Features included:**\u202fBring\u2011Your\u2011Own\u2011Key (BYOK) and the optional single\u2011tenant deployment.  \n\n**Minimum seat count:**\u202f100 seats (the Enterprise tier requires\u202f\u201c100\u202for\u202fmore\u201d seats).  \n\n**Annual single\u2011tenant platform fee:**\u202fFrom\u202fUSD\u202f60,000 per year (the listed fee for a single\u2011tenant deployment).  \n\n**Workspace revocation timing:**\u202fIf a customer revokes its key, the workspace becomes unreadable within **15\u202fminutes**.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 11642.88,
+        "prompt_tokens": 1885,
+        "completion_tokens": 234,
+        "total_tokens": 2119,
+        "estimated_cost_usd": 0.00042315,
+        "semantic_similarity": 0.7577,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "All four facts (Enterprise plan, 100 minimum seats, USD 60,000/year single-tenant fee, 15-minute unreadability) are accurately stated and directly supported by Chunks 1, 2, and 3."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-005",
+        "question": "Which plan includes Bring Your Own Key (BYOK) and a single-tenant deployment option, what minimum seat count and annual single-tenant platform fee apply, and how quickly does a workspace become unreadable after a customer revokes its key?",
+        "expected_pages": [
+          11,
+          21,
+          22
+        ],
+        "retrieved_pages": [
+          11,
+          22,
+          21,
+          27
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "The **Enterprise** plan is the only plan that offers both **Bring Your Own Key (BYOK)** and the **single\u2011tenant deployment option**.\n\n- **Minimum seat count:**\u202f100 seats (or more) are required for the Enterprise plan.  \n- **Annual single\u2011tenant platform fee:**\u202fFrom **USD\u202f60,000 per year** (as the base platform fee for a single\u2011tenant deployment).  \n- **Workspace unreadable after key revocation:**\u202fIf a customer revokes its key, the workspace becomes unreadable **within 15\u202fminutes**.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 17323.09,
+        "prompt_tokens": 1954,
+        "completion_tokens": 226,
+        "total_tokens": 2180,
+        "estimated_cost_usd": 0.0004287,
+        "semantic_similarity": 0.788,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies the Enterprise plan, 100 minimum seats, USD 60,000 per year single-tenant platform fee, and 15-minute unreadability window. All claims are directly supported by Chunks 1, 2, and 3, and match the ground truth exactly."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-006",
+      "question": "How soon do company laptops lock from inactivity, what are personal devices permitted to access, and what minimum password length and MFA methods are required for staff?",
+      "expected_pages": [
+        10,
+        12
+      ],
+      "two_tools": {
+        "id": "mhop-006",
+        "question": "How soon do company laptops lock from inactivity, what are personal devices permitted to access, and what minimum password length and MFA methods are required for staff?",
+        "expected_pages": [
+          10,
+          12
+        ],
+        "retrieved_pages": [
+          10,
+          12,
+          13,
+          11,
+          16
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Company\u2011provided laptops**\n\n- **Automatic lock:** Laptops must lock automatically after **5\u202fminutes of inactivity**.\u30101\u2020L10\u3011\n\n**Personal devices**\n\n- **Permitted access:** Personal devices are allowed to access only **email and chat** services. All other company resources must be used on the managed laptop.\u30101\u2020L10\u3011\n\n**Staff authentication requirements**\n\n- **Minimum password length:** Passwords must be at least **14 characters** long.\u30102\u2020L12\u3011\n- **Multi\u2011factor authentication (MFA):** MFA is mandatory for every employee.  \n  - **Engineers and administrators** must use **hardware security keys**.  \n  - **All other staff** must use **authenticator apps** (e.g., TOTP apps).\u30102\u2020L12\u3011\n\nThese details are taken directly from Incantum AI\u2019s internal policies.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 12121.36,
+        "prompt_tokens": 1681,
+        "completion_tokens": 244,
+        "total_tokens": 1925,
+        "estimated_cost_usd": 0.00039855,
+        "semantic_similarity": 0.8361,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly and completely addresses all four sub-questions: 5-minute lock, personal devices limited to email and chat, 14-character minimum password, and MFA methods (hardware keys for engineers/admins, authenticator apps for others). Every claim is directly supported by the retrieved context (Chunks 1 and 2)."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-006",
+        "question": "How soon do company laptops lock from inactivity, what are personal devices permitted to access, and what minimum password length and MFA methods are required for staff?",
+        "expected_pages": [
+          10,
+          12
+        ],
+        "retrieved_pages": [
+          10,
+          12,
+          13,
+          11,
+          5
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Company laptops**\n\n- **Inactivity lock:** Laptops automatically lock after **5\u202fminutes** of inactivity.\n\n**Personal devices**\n\n- **Permitted access:** Personal devices may be used **only to access email and chat** (no other corporate systems or data).\n\n**Staff authentication**\n\n- **Minimum password length:** Passwords must be at least **14 characters** long.  \n- **MFA methods:** Multi\u2011factor authentication is mandatory for all employees. The required methods are:  \n  - **Hardware security keys** for engineers and administrators.  \n  - **Authenticator apps** (e.g., Google Authenticator, Microsoft Authenticator) for all other staff.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 23141.65,
+        "prompt_tokens": 1661,
+        "completion_tokens": 203,
+        "total_tokens": 1864,
+        "estimated_cost_usd": 0.00037095,
+        "semantic_similarity": 0.9044,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly states the 5-minute inactivity lock, email and chat-only access for personal devices, 14-character minimum password length, and the specific MFA methods (hardware security keys for engineers/admins, authenticator apps for others). All claims are directly supported by Chunk 1 and Chunk 2, and the answer fully matches the ground truth."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-007",
+      "question": "When a customer submits a data deletion request through Support, who verifies it and within how many business days is it completed, and once deleted, how long until customer documents and embeddings are removed from primary systems versus daily backups?",
+      "expected_pages": [
+        12,
+        20
+      ],
+      "two_tools": {
+        "id": "mhop-007",
+        "question": "When a customer submits a data deletion request through Support, who verifies it and within how many business days is it completed, and once deleted, how long until customer documents and embeddings are removed from primary systems versus daily backups?",
+        "expected_pages": [
+          12,
+          20
+        ],
+        "retrieved_pages": [
+          12,
+          20,
+          27,
+          25
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Verification and timing**\n\n- **Who verifies the request?**  \n  A data\u2011deletion request submitted through Support must be **verified by the workspace administrator**.\n\n- **How long does the deletion take to be completed?**  \n  After verification, the deletion is **completed within\u202f5 business days**.\n\n**Data removal schedule**\n\n| Data | When it is removed from primary systems | When it is removed from daily backups |\n|------|------------------------------------------|---------------------------------------|\n| Customer documents and embeddings | **Within\u202f24\u202fhours** of the deletion request being completed | **Within\u202f35\u202fdays** (the retention period for daily backups) |\n\nThese details are taken from Incantum AI\u2019s internal policy documents on data residency, retention and deletion, and on the approval authority for data\u2011deletion requests.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 10735.45,
+        "prompt_tokens": 1750,
+        "completion_tokens": 254,
+        "total_tokens": 2004,
+        "estimated_cost_usd": 0.0004149,
+        "semantic_similarity": 0.7858,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies all key facts: workspace administrator verification, 5 business days for completion, 24 hours for primary system removal, and 35 days for backup removal. All claims are directly supported by Chunk 1 (deletion behaviour table) and Chunk 2 (approval authority table). The answer is well-structured and fully aligned with the ground truth."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-007",
+        "question": "When a customer submits a data deletion request through Support, who verifies it and within how many business days is it completed, and once deleted, how long until customer documents and embeddings are removed from primary systems versus daily backups?",
+        "expected_pages": [
+          12,
+          20
+        ],
+        "retrieved_pages": [
+          12,
+          20,
+          27,
+          25
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Verification and timing of a data\u2011deletion request**\n\n| Step | Who verifies | Completion window |\n|------|--------------|-------------------|\n| Data\u2011deletion request submitted through Support | The **workspace administrator** (the customer\u2019s admin) must verify the request. | The deletion is completed **within\u202f5 business days** after verification. |\n\n**When the data is actually removed**\n\n| Data | Removal from primary systems | Removal from daily backups |\n|------|-----------------------------|----------------------------|\n| Customer documents and embeddings | **Within\u202f24\u202fhours** of the deletion request being completed. | **Within\u202f35\u202fdays** (the retention period for daily backups). |\n\nThese details are taken from Incantum AI\u2019s internal policy documents on data residency, retention and deletion, and on approval authority for data\u2011deletion requests.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 20396.47,
+        "prompt_tokens": 1816,
+        "completion_tokens": 229,
+        "total_tokens": 2045,
+        "estimated_cost_usd": 0.0004098,
+        "semantic_similarity": 0.7749,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies workspace administrator verification, 5 business days for completion, 24 hours for primary system removal, and 35 days for backup removal. All claims are directly supported by Chunk 2 (approval authority table) and Chunk 1 (data retention table)."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-008",
+      "question": "When does the older inc-embed-v2 embedding model reach end of life, how soon after that date are Starter and Team collections re-indexed onto the replacement model, and how many vector dimensions and languages does inc-embed-v3 support?",
+      "expected_pages": [
+        14,
+        29
+      ],
+      "two_tools": {
+        "id": "mhop-008",
+        "question": "When does the older inc-embed-v2 embedding model reach end of life, how soon after that date are Starter and Team collections re-indexed onto the replacement model, and how many vector dimensions and languages does inc-embed-v3 support?",
+        "expected_pages": [
+          14,
+          29
+        ],
+        "retrieved_pages": [
+          29,
+          14,
+          24
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "- **End\u2011of\u2011life date for the older embedding model\u202finc\u2011embed\u2011v2:**\u202f28\u202fFebruary\u202f2027.  \n- **Re\u2011indexing schedule for Starter and Team collections:**\u202fThese collections are re\u2011indexed onto the replacement model (inc\u2011embed\u2011v3) **within 30\u202fdays after the 28\u202fFebruary\u202f2027 EOL date**.  \n- **Capabilities of the replacement model\u202finc\u2011embed\u2011v3:**\u202fIt generates vectors of **1,024 dimensions** and supports **42 languages**.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 10860.92,
+        "prompt_tokens": 2045,
+        "completion_tokens": 219,
+        "total_tokens": 2264,
+        "estimated_cost_usd": 0.00043815,
+        "semantic_similarity": 0.8568,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly states all three facts: EOL date of 28 February 2027, re-indexing within 30 days for Starter and Team collections, and inc-embed-v3 supporting 1,024 dimensions across 42 languages. All claims are directly supported by Chunk 1 (EOL table) and Chunk 2 (processing pipeline table)."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-008",
+        "question": "When does the older inc-embed-v2 embedding model reach end of life, how soon after that date are Starter and Team collections re-indexed onto the replacement model, and how many vector dimensions and languages does inc-embed-v3 support?",
+        "expected_pages": [
+          14,
+          29
+        ],
+        "retrieved_pages": [
+          29,
+          14,
+          24
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "- **End\u2011of\u2011life date for the older embedding model**:\u202finc\u2011embed\u2011v2 is scheduled to be retired on **28\u202fFebruary\u202f2027**.  \n\n- **Re\u2011indexing of Starter and Team collections**:\u202fAfter the EOL date, all collections are re\u2011indexed onto the replacement model (inc\u2011embed\u2011v3). For Starter and Team collections this re\u2011indexing is performed **within 30\u202fdays** after 28\u202fFebruary\u202f2027.  \n\n- **Capabilities of the replacement model (inc\u2011embed\u2011v3)**:\u202fThe new model produces vectors with **1\u202f024 dimensions** and supports **42 languages**.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 20961.7,
+        "prompt_tokens": 2111,
+        "completion_tokens": 214,
+        "total_tokens": 2325,
+        "estimated_cost_usd": 0.00044505,
+        "semantic_similarity": 0.8723,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "All three facts (EOL date 28 Feb 2027, re-indexing within 30 days for Starter/Team, 1024 dimensions and 42 languages for inc-embed-v3) are accurately stated and directly supported by Chunk 1 and Chunk 2 of the retrieved context."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-009",
+      "question": "About how long does a typical 100-page PDF take to reach indexed status, after how many minutes of processing should it be reported to Support, when should Support ask to re-submit a large scanned PDF, and at what queue depth do engineers scale ingest-workers (and by how much)?",
+      "expected_pages": [
+        14,
+        20,
+        27
+      ],
+      "two_tools": {
+        "id": "mhop-009",
+        "question": "About how long does a typical 100-page PDF take to reach indexed status, after how many minutes of processing should it be reported to Support, when should Support ask to re-submit a large scanned PDF, and at what queue depth do engineers scale ingest-workers (and by how much)?",
+        "expected_pages": [
+          14,
+          20,
+          27
+        ],
+        "retrieved_pages": [
+          20,
+          27,
+          14,
+          26,
+          25
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Typical ingestion timing**\n\n- A standard 100\u2011page PDF normally reaches the **indexed** status in **about\u202f90\u202fseconds**.  \n\n**When to involve Support**\n\n- If a document is still in the **processing** state after **30\u202fminutes**, the issue should be reported to Support (see INC\u2011DOC\u2011005).  \n\n**When Support should ask the customer to re\u2011submit**\n\n- Support should request a re\u2011submission when the file is a **large scanned PDF** that exceeds **1,000 scanned pages**.  \n\n**Queue\u2011depth threshold for scaling ingest\u2011workers**\n\n- Engineers monitor the ingestion queue depth.  \n- When the queue depth rises **above\u202f5,000 jobs**, they scale the ingest\u2011workers **up to 3\u202f\u00d7\u202fthe normal count** (and may apply per\u2011workspace throttling).  \n\nThese details are taken directly from the Incantum AI internal documentation.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 11634.89,
+        "prompt_tokens": 1807,
+        "completion_tokens": 316,
+        "total_tokens": 2123,
+        "estimated_cost_usd": 0.00046065,
+        "semantic_similarity": 0.8043,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "All four sub-answers are correct and directly supported by the retrieved context: 90 seconds for indexing (Chunk 3), 30-minute threshold for Support (Chunk 3), 1,000-page re-submission threshold (Chunk 1), and 5,000-job queue depth with 3\u00d7 scaling (Chunks 2 and 5). The answer is well-structured and addresses every part of the question."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-009",
+        "question": "About how long does a typical 100-page PDF take to reach indexed status, after how many minutes of processing should it be reported to Support, when should Support ask to re-submit a large scanned PDF, and at what queue depth do engineers scale ingest-workers (and by how much)?",
+        "expected_pages": [
+          14,
+          20,
+          27
+        ],
+        "retrieved_pages": [
+          20,
+          27,
+          14,
+          26,
+          25
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Typical ingestion timing**\n\n- A 100\u2011page PDF normally reaches the **indexed** status in **about 90\u202fseconds**.  \n- If a document is still in **processing** after **30\u202fminutes**, it should be reported to Support (see INC\u2011DOC\u2011005).\n\n**When Support should ask the customer to re\u2011submit a large scanned PDF**\n\n- If the uploaded file is a **scanned PDF with more than\u202f1,000 pages**, Support should advise the customer to re\u2011submit the document (the large scanned PDF is a common cause of prolonged processing).\n\n**Queue\u2011depth threshold for scaling ingest\u2011workers**\n\n- Engineers monitor the ingestion queue depth.  \n- When the queue depth exceeds **5,000 jobs**, they scale the **ingest\u2011workers** up to **3\u202f\u00d7\u202fthe normal count** (i.e., three times the usual number of workers).  \n\nThese details are taken directly from the Incantum AI internal documentation.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 28955.26,
+        "prompt_tokens": 1873,
+        "completion_tokens": 325,
+        "total_tokens": 2198,
+        "estimated_cost_usd": 0.00047595,
+        "semantic_similarity": 0.7926,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "All four facts (90 seconds to indexed, 30-minute threshold for Support, re-submit if scanned PDF exceeds 1,000 pages, scale to 3x at 5,000 queue depth) are accurately stated and directly supported by the retrieved chunks (3, 1, and 2 respectively). The answer matches the ground truth on every point."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-010",
+      "question": "Which production service and owning team handle SSO and SCIM, how does Support resolve an SSO login loop, and what is the known issue ID, delay, and workaround for SCIM group removal?",
+      "expected_pages": [
+        20,
+        24,
+        30
+      ],
+      "two_tools": {
+        "id": "mhop-010",
+        "question": "Which production service and owning team handle SSO and SCIM, how does Support resolve an SSO login loop, and what is the known issue ID, delay, and workaround for SCIM group removal?",
+        "expected_pages": [
+          20,
+          24,
+          30
+        ],
+        "retrieved_pages": [
+          26,
+          20,
+          24,
+          12,
+          19
+        ],
+        "page_hit": true,
+        "page_recall": 0.6667,
+        "generated_answer": "**Production service and owning team**\n\n- **Service:** **auth\u2011service** \u2013 provides SSO, SCIM, and API\u2011key functionality.  \n- **Owning team:** **Security Engineering** (see the Service Topology table, page\u202f24).\n\n**How Support resolves an SSO login\u2011loop**\n\n- The typical cause is a **mismatched SAML audience** or **clock skew** between the IdP and Incantum\u202fAI.  \n- Support\u2019s standard resolution steps are:\n  1. Verify that the **entity ID / audience** configured in the IdP matches the value expected by the auth\u2011service.  \n  2. Check the **IdP system clock** and ensure it is within **2\u202fminutes** of the Incantum\u202fAI clock. Adjust the IdP clock if necessary.  \n  3. After correcting the audience or clock, have the user retry the SSO flow.\n\nThese steps are listed under \u201cCommon Issues and Resolutions\u201d (page\u202f20).\n\n**Known issue for SCIM group removal**\n\n| Field | Value |\n|-------|-------|\n| **Issue ID** | **KI\u20112026\u2011037** |\n| **Description** | \u201cSCIM group removal may take up to 15\u202fminutes to take effect.\u201d |\n| **Delay** | Up to **15\u202fminutes** before the removal is reflected. |\n| **Work\u2011around** | **Remove the user directly in the admin console** instead of relying on the SCIM sync. |\n| **Target fix** | Release\u202f4.3 (see the Known Issues table, page\u202f30). |\n\nAll of the above information is taken directly from the Incantum\u202fAI internal documentation.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 17591.82,
+        "prompt_tokens": 4340,
+        "completion_tokens": 550,
+        "total_tokens": 4890,
+        "estimated_cost_usd": 0.000981,
+        "semantic_similarity": 0.8597,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies auth-service owned by Security Engineering, accurately describes the SSO login loop resolution (verify entity ID, check IdP clock within 2 minutes), and correctly states KI-2026-037 with a 15-minute delay and the admin console workaround. All claims are directly supported by the retrieved context chunks."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-010",
+        "question": "Which production service and owning team handle SSO and SCIM, how does Support resolve an SSO login loop, and what is the known issue ID, delay, and workaround for SCIM group removal?",
+        "expected_pages": [
+          20,
+          24,
+          30
+        ],
+        "retrieved_pages": [
+          26,
+          20,
+          24,
+          12,
+          19
+        ],
+        "page_hit": true,
+        "page_recall": 0.6667,
+        "generated_answer": "**Production service and owning team**\n\n- **Service:** **auth\u2011service** \u2013 provides SSO, SCIM and API\u2011key functionality.  \n- **Owning team:** **Security Engineering** (as listed in the Service Topology table, page\u202f24).\n\n**How Support resolves an SSO login loop**\n\n- The common\u2011issue table (page\u202f20) identifies the cause as a *mismatched SAML audience* or *clock skew* between the IdP and Incantum.  \n- Support\u2019s resolution steps are:\n  1. Verify that the SAML **entity ID** (audience) configured in the IdP matches the value expected by Incantum.  \n  2. Check the IdP\u2019s system clock and ensure it is within **2\u202fminutes** of the Incantum time (i.e., correct any clock skew).  \n  3. After correcting the audience or clock, have the user retry the SSO flow.\n\n**SCIM group\u2011removal issue**\n\n| Item | Detail |\n|------|--------|\n| **Known\u2011issue ID** | **KI\u20112026\u2011037** (page\u202f30) |\n| **Delay** | Group removal may take **up to 15\u202fminutes** to propagate. |\n| **Work\u2011around** | Remove the user directly in the **admin console** instead of relying on the SCIM group\u2011removal sync. |\n\nThese details are taken directly from the Incantum AI internal documentation.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 45556.11,
+        "prompt_tokens": 4439,
+        "completion_tokens": 516,
+        "total_tokens": 4955,
+        "estimated_cost_usd": 0.00097545,
+        "semantic_similarity": 0.7935,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "All three parts of the answer (auth-service/Security Engineering, SSO login loop resolution steps, and KI-2026-037 details) are fully supported by the retrieved context and match the ground truth exactly. The only minor addition is step 3 ('have the user retry the SSO flow'), which is a reasonable inference but not explicitly stated in the source."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-011",
+      "question": "How many monthly Incantum Forge workflow runs are included on the Team and Business plans, what do extra workflow runs cost beyond the allowance, and which backend service and team execute Forge workflows?",
+      "expected_pages": [
+        21,
+        22,
+        24
+      ],
+      "two_tools": {
+        "id": "mhop-011",
+        "question": "How many monthly Incantum Forge workflow runs are included on the Team and Business plans, what do extra workflow runs cost beyond the allowance, and which backend service and team execute Forge workflows?",
+        "expected_pages": [
+          21,
+          22,
+          24
+        ],
+        "retrieved_pages": [
+          22,
+          5,
+          23,
+          21,
+          24
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Incantum Forge \u2013 plan allowances and overage**\n\n| Plan | Monthly Forge workflow\u2011run allowance |\n|------|----------------------------------------|\n| **Team** | 5,000 runs per month |\n| **Business** | 25,000 runs per month |\n\n**Cost for extra runs**  \nWhen a workspace exceeds its allotted runs, the overage is billed at **USD\u202f2.00 per\u202f1,000 additional Forge workflow runs**\u30100\u2020L1-L7\u3011.\n\n**Backend service that executes Forge workflows**  \nForge workflows are run by the **`forge\u2011runner`** service\u30100\u2020L23-L27\u3011.\n\n**Team responsible for the service**  \nThe `forge\u2011runner` service is owned and operated by the **Automation Team**\u30100\u2020L23-L27\u3011.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 17288.59,
+        "prompt_tokens": 4228,
+        "completion_tokens": 327,
+        "total_tokens": 4555,
+        "estimated_cost_usd": 0.0008304,
+        "semantic_similarity": 0.8224,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly states Team (5,000) and Business (25,000) monthly Forge workflow run allowances, the overage cost of USD 2.00 per 1,000 runs, and identifies the forge-runner service owned by the Automation Team. All claims are directly supported by the retrieved context (Plan Comparison table, Overage Rates table, and Service Topology table)."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-011",
+        "question": "How many monthly Incantum Forge workflow runs are included on the Team and Business plans, what do extra workflow runs cost beyond the allowance, and which backend service and team execute Forge workflows?",
+        "expected_pages": [
+          21,
+          22,
+          24
+        ],
+        "retrieved_pages": [
+          5,
+          22,
+          24,
+          21
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Incantum Forge workflow runs**\n\n| Plan      | Monthly included workflow runs |\n|-----------|--------------------------------|\n| Team      | 5,000 runs per month |\n| Business  | 25,000 runs per month |\n\n**Cost for extra runs**  \n- When the included allowance is exceeded, additional Forge workflow runs are billed at **USD\u202f2.00 per\u202f1,000 runs** (see the \u201cAdd\u2011ons and Overage Rates\u201d table).\n\n**Backend service that executes Forge workflows**  \n- The service named **`forge\u2011runner`** is responsible for executing Forge workflows.\n\n**Team that owns the `forge\u2011runner` service**  \n- The **Automation Team** is the owning team for the `forge\u2011runner` service.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 37244.21,
+        "prompt_tokens": 4359,
+        "completion_tokens": 324,
+        "total_tokens": 4683,
+        "estimated_cost_usd": 0.00084825,
+        "semantic_similarity": 0.8991,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly states Team (5,000) and Business (25,000) monthly Forge workflow runs, the overage cost of USD 2.00 per 1,000 runs, the forge-runner service, and the Automation Team as owner. All claims are directly supported by the retrieved context (Plan Comparison table, Add-ons and Overage Rates table, and Service Topology table)."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-012",
+      "question": "For a P1 support ticket that cannot be resolved at Level 1 or Level 2, after how many minutes does it escalate at each tier (and who is informed for Enterprise), and once Engineering is paged for a SEV1 incident, how quickly must primary, secondary, and manager escalations occur?",
+      "expected_pages": [
+        19,
+        25
+      ],
+      "two_tools": {
+        "id": "mhop-012",
+        "question": "For a P1 support ticket that cannot be resolved at Level 1 or Level 2, after how many minutes does it escalate at each tier (and who is informed for Enterprise), and once Engineering is paged for a SEV1 incident, how quickly must primary, secondary, and manager escalations occur?",
+        "expected_pages": [
+          19,
+          25
+        ],
+        "retrieved_pages": [
+          19,
+          25,
+          20,
+          26
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Escalation timing for a P1 support ticket**\n\n| Step | Who is handling it | Time limit before escalation | Who is informed (Enterprise customers) |\n|------|-------------------|-----------------------------|----------------------------------------|\n| **Level\u202f1 \u2192 Level\u202f2** | Support Associates (Level\u202f1) | **30\u202fminutes** after the ticket is opened (or after the last response) if it has not been resolved. | The **Technical Account Manager (TAM)** for the Enterprise customer is notified at this first escalation. |\n| **Level\u202f2 \u2192 Level\u202f3 (Engineering on\u2011call)** | Support Engineers (Level\u202f2) | **60\u202fminutes** after Level\u202f2 begins working on the ticket (or after the last response) if no workaround exists. | The same Enterprise TAM that was notified at the first escalation remains the point of contact; the TAM continues to be kept in the loop. |\n\n**Escalation timing once Engineering is paged for a SEV1 incident**\n\n| Escalation tier | Time limit for acknowledgment / escalation |\n|-----------------|---------------------------------------------|\n| **Primary on\u2011call engineer** | Must acknowledge the page **within 5\u202fminutes**. |\n| **Secondary on\u2011call engineer** | Is paged automatically if the primary does **not** acknowledge within 5\u202fminutes. |\n| **Engineering manager on duty** | Is paged if **neither** the primary nor the secondary acknowledges within **15\u202fminutes** of the original page. |\n| **Connection requirement** | The on\u2011call engineer (primary or secondary) must be able to connect to a laptop and start work **within 15\u202fminutes** of being paged. |\n\nThese timings are defined in the **Incantum AI Support Playbook and SLA** (Escalation Tiers) and the **Engineering On\u2011Call Rotation** documentation.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 12606.01,
+        "prompt_tokens": 1761,
+        "completion_tokens": 533,
+        "total_tokens": 2294,
+        "estimated_cost_usd": 0.00058395,
+        "semantic_similarity": 0.8043,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer accurately captures all key escalation timings: 30 minutes for L1\u2192L2, 60 minutes for L2\u2192L3 (Engineering), TAM notification at first escalation for Enterprise, 5-minute acknowledgment for primary, secondary paged if primary misses 5 minutes, and manager paged if neither acknowledges within 15 minutes. All details are directly supported by Chunks 1 and 2. The additional 15-minute laptop connection requirement is also grounded in Chunk 2. The answer is well-structured and comprehensive."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-012",
+        "question": "For a P1 support ticket that cannot be resolved at Level 1 or Level 2, after how many minutes does it escalate at each tier (and who is informed for Enterprise), and once Engineering is paged for a SEV1 incident, how quickly must primary, secondary, and manager escalations occur?",
+        "expected_pages": [
+          19,
+          25
+        ],
+        "retrieved_pages": [
+          19,
+          25,
+          20,
+          26
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Escalation timing for a P1 support ticket**\n\n| Step | Who is involved | Time after the previous step |\n|------|----------------|------------------------------|\n| **Level\u202f1 \u2192 Level\u202f2** | The ticket is moved from the Support Associate (Level\u202f1) to a Support Engineer (Level\u202f2). | **30\u202fminutes** after the ticket is opened (or after the last Level\u202f1 action) if it cannot be resolved. |\n| **Level\u202f2 \u2192 Level\u202f3 (Engineering on\u2011call)** | The Support Engineer pages the Engineering on\u2011call rotation (Level\u202f3). | **60\u202fminutes** after the ticket has been in Level\u202f2 (i.e., 90\u202fminutes total from ticket creation) if no workaround exists. |\n| **Enterprise customers** | The Technical Account Manager (TAM) is notified. | The TAM is informed **at the first escalation** (i.e., when the ticket moves from Level\u202f1 to Level\u202f2). |\n\n**Escalation timing once Engineering is paged for a SEV1 incident**\n\n| Escalation tier | Who is paged | Time limit for acknowledgment |\n|------------------|--------------|--------------------------------|\n| **Primary on\u2011call engineer** | Primary engineer in the on\u2011call rotation | Must acknowledge **within 5\u202fminutes** of the page. |\n| **Secondary on\u2011call engineer** | Secondary engineer (if the primary does not acknowledge) | Paged **after 5\u202fminutes** of no acknowledgment from the primary. |\n| **Engineering manager on duty** | Engineering manager (escalation) | Paged **if neither primary nor secondary acknowledges within 15\u202fminutes** of the original page (i.e., 10\u202fminutes after the secondary is paged). |\n\nThese timings are defined in the **Escalation Tiers** (page\u202f19) and the **On\u2011Call Rotation** (page\u202f25) sections of Incantum AI\u2019s internal documentation.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 38693.26,
+        "prompt_tokens": 1822,
+        "completion_tokens": 613,
+        "total_tokens": 2435,
+        "estimated_cost_usd": 0.0006411,
+        "semantic_similarity": 0.83,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer accurately captures all escalation timings (30 min L1\u2192L2, 60 min L2\u2192L3, TAM informed at first escalation, 5 min primary ack, 15 min manager escalation) and is fully supported by the retrieved context from pages 19 and 25. The table format is clear and the interpretation of '90 minutes total' is a reasonable reading of the source."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-013",
+      "question": "What is Incantum Ask's 95th-percentile non-streaming query latency target versus what Release 4.2 measured, what latency threshold and duration page the primary on-call and trigger canary rollback, and what happens if over 50% of the monthly error budget is used before day 15?",
+      "expected_pages": [
+        17,
+        25
+      ],
+      "two_tools": {
+        "id": "mhop-013",
+        "question": "What is Incantum Ask's 95th-percentile non-streaming query latency target versus what Release 4.2 measured, what latency threshold and duration page the primary on-call and trigger canary rollback, and what happens if over 50% of the monthly error budget is used before day 15?",
+        "expected_pages": [
+          17,
+          25
+        ],
+        "retrieved_pages": [
+          17,
+          25,
+          20,
+          14
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Incantum Ask \u2013 performance and reliability details (as documented)**  \n\n| Item | Target / Policy | Measured in Release\u202f4.2 |\n|------|----------------|------------------------|\n| 95th\u2011percentile **non\u2011streaming query latency** | **Under\u202f2.5\u202fseconds** | **2.1\u202fseconds** |\n| Latency **alert threshold** for the primary on\u2011call | **Above\u202f4\u202fseconds** for **5\u202fminutes** | \u2013 |\n| Duration page for the **primary on\u2011call** alert | **\u201cpages the primary on\u2011call\u201d** (the alert is routed to the primary on\u2011call) | \u2013 |\n| **Canary\u2011rollback trigger** | The same latency condition (\u2265\u202f4\u202fseconds for\u202f5\u202fminutes) also triggers a canary rollback of the affected deployment | \u2013 |\n| **Error\u2011budget rule** when >\u202f50\u202f% of the monthly error budget is used **before day\u202f15** | **Feature deployments are paused** until the SRE lead and the owning director agree on a recovery plan. Reliability\u2011only fixes may still be deployed. | \u2013 |\n\nThese figures come from the company documentation:\n\n* **Performance Targets** (page\u202f17) list the 95th\u2011percentile latency target (under\u202f2.5\u202fs) and the measured value in release\u202f4.2 (2.1\u202fs).  \n* **Service Level Objectives and Alerts** (page\u202f25) specify the alert condition (latency\u202f>\u202f4\u202fs for\u202f5\u202fmin) that pages the primary on\u2011call and also serves as the trigger for a canary rollback.  \n* The same page contains the **Error\u2011budget policy** stating that if more than half of the monthly error budget is consumed before the 15th day, feature deployments must be paused pending a recovery plan.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "timed_out": false,
+        "latency_ms": 13887.74,
+        "prompt_tokens": 1765,
+        "completion_tokens": 481,
+        "total_tokens": 2246,
+        "estimated_cost_usd": 0.00055335,
+        "semantic_similarity": 0.8462,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 4,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "All factual claims match the ground truth exactly: 2.5s target, 2.1s measured, 4s/5min threshold, primary on-call paging, canary rollback, and error-budget pause policy. The canary rollback detail is not explicitly present in the retrieved context chunks (only the alert condition is), which slightly reduces groundedness, but the answer is otherwise well-supported by chunks 1 and 2."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-013",
+        "question": "What is Incantum Ask's 95th-percentile non-streaming query latency target versus what Release 4.2 measured, what latency threshold and duration page the primary on-call and trigger canary rollback, and what happens if over 50% of the monthly error budget is used before day 15?",
+        "expected_pages": [
+          17,
+          25
+        ],
+        "retrieved_pages": [
+          17,
+          25,
+          20,
+          14,
+          27,
+          9
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Incantum\u202fAsk \u2013 performance and reliability details (as documented)**  \n\n| Item | Target / Policy | What the latest release measured |\n|------|----------------|----------------------------------|\n| 95th\u2011percentile query latency (non\u2011streaming) | **Under\u202f2.5\u202fseconds** | **2.1\u202fseconds** in Release\u202f4.2 (see page\u202f17, \u201cPerformance Targets\u201d) |\n| Latency alert threshold | **4\u202fseconds** for 5\u202fminutes (pages the primary on\u2011call) | \u2013 |\n| Duration of the alert that triggers a page | **5\u202fminutes** (pages the primary on\u2011call) | \u2013 |\n| Primary on\u2011call page trigger for canary rollback | **Latency >\u202f4\u202fseconds for 5\u202fminutes** (or error\u2011rate >\u202f2\u202f% for 5\u202fminutes) \u2013 this automatically triggers a rollback during a rollout (see page\u202f25, \u201cDeployment Policy\u201d and \u201cService Level Objectives and Alerts\u201d) |\n| Canary\u2011rollback trigger page target | **Primary on\u2011call** (the on\u2011call engineer is paged when the latency threshold is breached) |\n| Error\u2011budget policy | If **more than\u202f50\u202f% of the monthly error budget is consumed before day\u202f15**, feature deployments must pause until the SRE lead and the owning director agree on a recovery plan. Reliability\u2011fix deployments may continue (see page\u202f25, \u201cService Level Objectives and Alerts\u201d) |\n\n**Summary**\n\n- Incantum\u202fAsk aims for a 95th\u2011percentile non\u2011streaming query latency of <\u202f2.5\u202fs; Release\u202f4.2 achieved 2.1\u202fs.  \n- An alert is generated when latency exceeds 4\u202fs for a continuous 5\u2011minute window, which pages the primary on\u2011call engineer.  \n- During a canary rollout, the same latency breach (\u2265\u202f4\u202fs for 5\u202fmin) automatically triggers a rollback.  \n- If the monthly error budget is >\u202f50\u202f% used before the 15th day of the month, new feature releases are halted pending a recovery plan, while reliability fixes can still be deployed.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 47712.95,
+        "prompt_tokens": 4435,
+        "completion_tokens": 679,
+        "total_tokens": 5114,
+        "estimated_cost_usd": 0.00107265,
+        "semantic_similarity": 0.8846,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly states all three components: (1) 95th-percentile non-streaming latency target under 2.5s with 2.1s measured in Release 4.2, (2) 4-second threshold for 5 consecutive minutes pages the primary on-call and triggers canary rollback, and (3) feature deployments pause until SRE lead and owning director agree on a recovery plan while reliability fixes continue. All claims are directly supported by the retrieved chunks (pages 17 and 25). The additional mention of the 2% error-rate rollback trigger is also grounded in the Deployment Policy chunk."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-014",
+      "question": "Who is Incantum AI's Chief Financial Officer (CFO), and what two thresholds in the Employee Handbook require approval from or reporting to the CFO office?",
+      "expected_pages": [
+        4,
+        9
+      ],
+      "two_tools": {
+        "id": "mhop-014",
+        "question": "Who is Incantum AI's Chief Financial Officer (CFO), and what two thresholds in the Employee Handbook require approval from or reporting to the CFO office?",
+        "expected_pages": [
+          4,
+          9
+        ],
+        "retrieved_pages": [
+          9,
+          7,
+          28,
+          3,
+          1
+        ],
+        "page_hit": true,
+        "page_recall": 0.5,
+        "generated_answer": "**Chief Financial Officer (CFO)**  \nThe available Incantum\u202fAI documents do not contain the name of the person who holds the Chief Financial Officer role. Therefore, I cannot provide that information.\n\n**Employee\u2011handbook thresholds that involve the CFO office**\n\n| Threshold (what triggers it) | Required action involving the CFO office |\n|------------------------------|--------------------------------------------|\n| A gift from a vendor or customer whose value exceeds **USD\u202f100** | The gift must be **reported to the CFO office** (Employee Handbook, page\u202f9). |\n| *[No second threshold is identified in the retrieved documents]* | The handbook does not specify another threshold that requires approval from or reporting to the CFO office. |\n\nIf additional Incantum\u202fAI documents that list another CFO\u2011related threshold become available, I can update the answer accordingly.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "timed_out": false,
+        "latency_ms": 31603.3,
+        "prompt_tokens": 12015,
+        "completion_tokens": 444,
+        "total_tokens": 12459,
+        "estimated_cost_usd": 0.00206865,
+        "semantic_similarity": 0.6291,
+        "judge": {
+          "correctness": 2,
+          "groundedness": 5,
+          "relevance": 4,
+          "refused_appropriately": true,
+          "reason": "The model correctly identified the gift threshold (USD 100, reported to CFO office) but failed to identify the CFO (Hannah Brightwell) and the expense threshold (USD 2,500 requiring CFO office approval). However, neither of these missing facts appeared in the retrieved context, so the model was honest and grounded in its limitations. It did not hallucinate any unsupported claims."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-014",
+        "question": "Who is Incantum AI's Chief Financial Officer (CFO), and what two thresholds in the Employee Handbook require approval from or reporting to the CFO office?",
+        "expected_pages": [
+          4,
+          9
+        ],
+        "retrieved_pages": [
+          9,
+          7,
+          28,
+          3,
+          4,
+          2,
+          23,
+          13,
+          10
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "Incantum AI\u2019s Chief Financial Officer (CFO) is **Hannah\u202fBrightwell**\u30104\u2020L1-L4\u3011.  \n\nTwo thresholds in the Employee Handbook that require involvement of the CFO office are:\n\n1. **Gifts from vendors or customers worth more than USD\u202f100** must be reported to the CFO office\u30101\u2020L1-L4\u3011.  \n2. **Expenses over USD\u202f2,500** require approval by a VP or C\u2011level executive **plus Finance (the CFO office)**\u30105\u2020L1-L4\u3011.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "timed_out": false,
+        "latency_ms": 37897.06,
+        "prompt_tokens": 12303,
+        "completion_tokens": 320,
+        "total_tokens": 12623,
+        "estimated_cost_usd": 0.00203745,
+        "semantic_similarity": 0.8804,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies Hannah Brightwell as CFO and accurately states both thresholds (expenses over USD 2,500 requiring VP/C-level plus CFO office approval, and gifts over USD 100 requiring reporting to the CFO office). All claims are directly supported by the retrieved context chunks."
+        },
+        "error": null
+      }
+    },
+    {
+      "id": "mhop-015",
+      "question": "What analytics and quality metrics does Incantum Lens track, what upcoming Lens items appear on the roadmap (with target dates and statuses), and what known issue affects Lens CSV exports and how do users work around it?",
+      "expected_pages": [
+        5,
+        29,
+        30
+      ],
+      "two_tools": {
+        "id": "mhop-015",
+        "question": "What analytics and quality metrics does Incantum Lens track, what upcoming Lens items appear on the roadmap (with target dates and statuses), and what known issue affects Lens CSV exports and how do users work around it?",
+        "expected_pages": [
+          5,
+          29,
+          30
+        ],
+        "retrieved_pages": [
+          5,
+          20,
+          28,
+          30,
+          29
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Incantum Lens \u2013 what it tracks**\n\nIncantum Lens provides analytics and evaluation for the knowledge\u2011base.\u202fAccording to the product description, Lens tracks the following metrics:\n\n| Metric | What it measures |\n|--------|------------------|\n| **Query volume** | Total number of user queries sent to the system. |\n| **Unanswered\u2011question rate** | Percentage of queries that receive no answer. |\n| **Citation click\u2011through** | How often users click on citations that Lens returns with an answer. |\n| **User feedback** | Ratings/comments that users submit on the answers they receive. |\n| **Quality metrics (e.g., groundedness)** | Automated quality scores such as groundedness that indicate how well an answer is supported by source material. |\n\nThese metrics are available in the Lens dashboard and can be used by knowledge\u2011managers to monitor usage and answer quality, as well as to run test question sets and compare retrieval settings before applying changes to production.\n\n---\n\n**Incantum Lens items on the product roadmap (as of the latest roadmap document)**  \n\n| Target date / timeframe | Roadmap item | Status | Product |\n|------------------------|--------------|--------|---------|\n| **15\u202fDecember\u202f2026** | Scheduled Lens reports delivered by email | **Committed** | Lens |\n| **Q2\u202f2027** (June target) | Customer\u2011managed evaluation pipelines in Lens | **Planned** | Lens |\n\n*Notes*  \n* \u201cCommitted\u201d means the work is funded and scheduled.  \n* \u201cPlanned\u201d means the item is scoped but not yet firmly scheduled; the date may change.\n\n---\n\n**Known issue affecting Lens CSV exports**\n\n| Issue ID | Description | Work\u2011around | Target fix |\n|----------|-------------|------------|------------|\n| **KI\u20112026\u2011040** | When exporting data from Lens to CSV, feedback comments longer than\u202f2,000\u202fcharacters are omitted from the file. | Use the **Lens API export** instead of the UI CSV export to retrieve the full feedback comments. | Release\u202f4.3 |\n\nThis issue is listed in the \u201cKnown Issues (as of\u202f1\u202fDecember\u202f2026)\u201d section of the Incantum documentation. The recommended workaround is to call the Lens export endpoint via the API, which includes the full comment text.",
+        "tools_used": [
+          "search_docs"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "timed_out": false,
+        "latency_ms": 18570.97,
+        "prompt_tokens": 3892,
+        "completion_tokens": 617,
+        "total_tokens": 4509,
+        "estimated_cost_usd": 0.000954,
+        "semantic_similarity": 0.8545,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer correctly identifies all five metrics tracked by Lens (query volume, unanswered-question rate, citation click-through, user feedback, groundedness), both roadmap items with correct dates and statuses (Scheduled Lens reports: Committed, 15 Dec 2026; Customer-managed evaluation pipelines: Planned, Q2 2027), and the known issue KI-2026-040 with the correct workaround (Lens API export). All claims are directly supported by the retrieved context chunks. The only minor imprecision is labeling Q2 2027 as '(June target)' for the evaluation pipelines item, which in the source is simply 'Q2 2027' (the 'June target' qualifier appears on the Version 5.0 row), but this is a negligible conflation."
+        },
+        "error": null
+      },
+      "three_tools": {
+        "id": "mhop-015",
+        "question": "What analytics and quality metrics does Incantum Lens track, what upcoming Lens items appear on the roadmap (with target dates and statuses), and what known issue affects Lens CSV exports and how do users work around it?",
+        "expected_pages": [
+          5,
+          29,
+          30
+        ],
+        "retrieved_pages": [
+          5,
+          20,
+          28,
+          30,
+          29
+        ],
+        "page_hit": true,
+        "page_recall": 1.0,
+        "generated_answer": "**Incantum Lens \u2013 analytics & quality metrics**\n\n- Query volume  \n- Unanswered\u2011question rate  \n- Citation click\u2011through rate  \n- User feedback (comments, ratings)  \n- Quality metrics such as **groundedness**  \n\nThese metrics are listed in the product description for Lens\u30104\u2020L4-L5\u3011.  \n\n**Upcoming Lens items on the roadmap**\n\n| Target date | Item | Status | Product |\n|---|---|---|---|\n| 15\u202fDecember\u202f2026 | Scheduled Lens reports delivered by email | **Committed** | Lens |\n| Q2\u202f2027 | Customer\u2011managed evaluation pipelines in Lens | **Planned** | Lens |\n\n(These roadmap entries appear in the Roadmap table\u30105\u2020L1-L8\u3011.)  \n\n**Known issue affecting Lens CSV exports**\n\n- **Issue ID KI\u20112026\u2011040** \u2013 When exporting to CSV, Lens omits feedback comments longer than\u202f2,000 characters.  \n- **Work\u2011around** \u2013 Use the Lens API export instead of the UI CSV export.  \n- **Target fix** \u2013 Planned for release **4.3**\u30105\u2020L1-L4\u3011.",
+        "tools_used": [
+          "search_docs",
+          "get_document"
+        ],
+        "calculate_calls": 0,
+        "model_calls": 4,
+        "tool_calls": 3,
+        "timed_out": false,
+        "latency_ms": 37688.98,
+        "prompt_tokens": 7122,
+        "completion_tokens": 392,
+        "total_tokens": 7514,
+        "estimated_cost_usd": 0.0013035,
+        "semantic_similarity": 0.8697,
+        "judge": {
+          "correctness": 5,
+          "groundedness": 5,
+          "relevance": 5,
+          "refused_appropriately": null,
+          "reason": "The generated answer accurately covers all three parts of the question: (1) all five analytics/quality metrics match the source text in section 6.3; (2) both roadmap items (Scheduled Lens reports, Committed, 15 Dec 2026; Customer-managed evaluation pipelines, Planned, Q2 2027) are correctly stated with proper statuses and dates from the Roadmap table; (3) the known issue KI-2026-040, its description, and the workaround (Lens API export) are all correctly stated, and the additional detail about target fix in Release 4.3 is also supported by the known issues table. All claims are directly grounded in the retrieved chunks."
+        },
+        "error": null
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlmodel import Session, select
 
+from config import get_settings
 from database import get_session
 from logger.logger import log_stage, logging, scrub_pii
 from model.trace_models import (
@@ -11,6 +12,7 @@ from model.trace_models import (
     TraceSpanRecord,
 )
 from routes.auth import verify_api_key
+from routes.traces_router import schedule_background_online_eval
 
 router = APIRouter(prefix="/feedback", tags=["feedback"], dependencies=[Depends(verify_api_key)])
 logger = logging.getLogger(__name__)
@@ -20,6 +22,7 @@ logger = logging.getLogger(__name__)
 async def submit_feedback(
     payload: FeedbackRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
 ) -> FeedbackResponse:
     """Record thumbs-up / thumbs-down user feedback and flag downvoted traces for online eval."""
@@ -38,6 +41,7 @@ async def submit_feedback(
     session.add(record)
 
     sampled = False
+    should_judge = False
     existing_sample = session.exec(
         select(OnlineEvalRecord).where(OnlineEvalRecord.request_id == target_rid)
     ).first()
@@ -45,6 +49,7 @@ async def submit_feedback(
         existing_sample.feedback_vote = payload.vote
         session.add(existing_sample)
         sampled = True
+        should_judge = payload.vote == "down" and existing_sample.judge_correctness is None
     elif payload.vote == "down":
         spans = list(
             session.exec(
@@ -66,8 +71,17 @@ async def submit_feedback(
             )
         )
         sampled = True
+        should_judge = True
 
     session.commit()
+    if should_judge:
+        settings = getattr(request.app.state, "settings", None) or get_settings(strict_prod=False)
+        schedule_background_online_eval(
+            background_tasks,
+            request_id=target_rid,
+            settings=settings,
+            session=session,
+        )
     log_stage(
         logger,
         request_id=current_rid,

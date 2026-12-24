@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from dotenv import load_dotenv
 from pydantic import BaseModel
@@ -12,6 +12,33 @@ RetrievalMode = Literal["dense", "bi_encoder", "hybrid", "dense_rerank", "hybrid
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-mpnet-base-v2"
 DEFAULT_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-12-v2"
+DEFAULT_OPENROUTER_PROVIDER_ORDER: tuple[str, ...] = ("deepinfra", "parasail", "groq", "coreweave")
+
+
+def build_openrouter_extra_body(
+    base_url: str,
+    *,
+    require_parameters: bool = True,
+    reasoning_effort: str | None = None,
+) -> dict[str, Any] | None:
+    """Return OpenRouter provider-routing options when base_url targets openrouter.ai."""
+    if "openrouter.ai" not in base_url.lower():
+        return None
+    raw_order = os.getenv("OPENROUTER_PROVIDER_ORDER", "").strip()
+    providers = (
+        [part.strip() for part in raw_order.split(",") if part.strip()]
+        if raw_order
+        else list(DEFAULT_OPENROUTER_PROVIDER_ORDER)
+    )
+    extra: dict[str, Any] = {
+        "provider": {
+            "order": providers,
+            "require_parameters": require_parameters,
+        }
+    }
+    if reasoning_effort:
+        extra["reasoning"] = {"effort": reasoning_effort}
+    return extra
 
 REQUIRED_PROD_ENV_VARS: tuple[str, ...] = (
     "APP_ENV",
@@ -68,6 +95,8 @@ class AppSettings(BaseModel):
     rate_limit_enabled: bool = True
     rate_limit_ask: str = "10/minute"
     enable_calculate_tool: bool = False
+    auto_live_eval_enabled: bool = True
+    auto_live_eval_judge_model: str = "qwen/qwen3.8-27b"
 
 
 def get_settings(
@@ -118,6 +147,8 @@ def get_settings(
     rate_limit_enabled = os.getenv("RATE_LIMIT_ENABLED", "true").strip().lower() in ("1", "true", "yes")
     rate_limit_ask = os.getenv("RATE_LIMIT_ASK", "10/minute").strip() or "10/minute"
     enable_calculate_tool = os.getenv("ENABLE_CALCULATE_TOOL", "false").strip().lower() in ("1", "true", "yes")
+    auto_live_eval_enabled = os.getenv("AUTO_LIVE_EVAL_ENABLED", "true").strip().lower() in ("1", "true", "yes")
+    auto_live_eval_judge_model = os.getenv("AUTO_LIVE_EVAL_JUDGE_MODEL", "qwen/qwen3.8-27b").strip() or "qwen/qwen3.8-27b"
 
     raw_db_path = (os.getenv("VECTOR_DB_PATH", "") if vector_db_path is None else str(vector_db_path)).strip()
     if raw_db_path:
@@ -175,4 +206,6 @@ def get_settings(
         rate_limit_enabled=rate_limit_enabled,
         rate_limit_ask=rate_limit_ask,
         enable_calculate_tool=enable_calculate_tool,
+        auto_live_eval_enabled=auto_live_eval_enabled,
+        auto_live_eval_judge_model=auto_live_eval_judge_model,
     )

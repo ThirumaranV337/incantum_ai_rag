@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import SourcesPanel from "@/components/SourcesPanel";
 import {
   createId,
   fetchHealthStatus,
@@ -45,6 +46,7 @@ export default function ChatInterface() {
   const [apiKey, setApiKey] = useState("");
   const [agenticRag, setAgenticRag] = useState(true);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [selectedSourcesMsgId, setSelectedSourcesMsgId] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthState>({
     status: "loading",
     label: "Checking...",
@@ -199,6 +201,7 @@ export default function ChatInterface() {
     };
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    setSelectedSourcesMsgId(null);
     setInput("");
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
@@ -212,6 +215,7 @@ export default function ChatInterface() {
       return;
     }
 
+    setSelectedSourcesMsgId(null);
     updateMessage(msg.id, (current) => ({
       ...current,
       content: "",
@@ -249,8 +253,27 @@ export default function ChatInterface() {
   function handleClear() {
     abortControllerRef.current?.abort();
     setMessages([]);
+    setSelectedSourcesMsgId(null);
     textareaRef.current?.focus();
   }
+
+  let latestAssistantMsg: ChatMessage | undefined;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === "assistant") {
+      latestAssistantMsg = messages[i];
+      break;
+    }
+  }
+
+  const selectedSourcesMsg = selectedSourcesMsgId
+    ? messages.find((m) => m.id === selectedSourcesMsgId)
+    : undefined;
+  const activeSourcesMsg = selectedSourcesMsg ?? latestAssistantMsg;
+  const isViewingOlderTurn = Boolean(
+    selectedSourcesMsg &&
+      latestAssistantMsg &&
+      selectedSourcesMsg.id !== latestAssistantMsg.id
+  );
 
   const badgeStyles =
     health.status === "ok"
@@ -261,10 +284,11 @@ export default function ChatInterface() {
 
   return (
     <div className="flex h-dvh w-full justify-center bg-slate-100 p-0 sm:p-4 dark:bg-zinc-950">
-      <section
-        aria-label="Incantum AI Chat"
-        className="flex h-full w-full max-w-3xl flex-col overflow-hidden bg-white shadow-lg sm:rounded-2xl sm:border sm:border-slate-200 dark:bg-zinc-900 dark:sm:border-zinc-800"
-      >
+      <div className="flex h-full w-full max-w-7xl flex-col gap-4 lg:flex-row">
+        <section
+          aria-label="Incantum AI Chat"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white shadow-lg sm:rounded-2xl sm:border sm:border-slate-200 dark:bg-zinc-900 dark:sm:border-zinc-800"
+        >
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-zinc-800">
           <div>
             <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100">
@@ -366,43 +390,24 @@ export default function ChatInterface() {
                   )}
                 </div>
 
-                {msg.sources && msg.sources.length > 0 && (
-                  <details className="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs text-slate-600 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300">
-                    <summary className="cursor-pointer font-medium text-slate-700 dark:text-zinc-200">
-                      Sources ({msg.sources.length})
-                    </summary>
-                    <ul className="mt-2 flex flex-col gap-2">
-                      {msg.sources.map((src) => (
-                        <li
-                          key={`${msg.id}-src-${src.rank}`}
-                          className="rounded-lg border border-slate-100 bg-slate-50 p-2 dark:border-zinc-800 dark:bg-zinc-950/60"
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-700 dark:text-zinc-200">
-                            <span>[{src.rank}] {src.file_name}</span>
-                            {src.page != null && (
-                              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
-                                p. {src.page}
-                              </span>
-                            )}
-                            {src.section && (
-                              <span className="text-[11px] font-normal text-slate-500 dark:text-zinc-400">
-                                · {src.section}
-                              </span>
-                            )}
-                          </div>
-                          {src.snippet && (
-                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">
-                              {src.snippet}
-                            </p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-
-                {(msg.requestId || msg.agentMeta || (msg.isError && msg.retryQuestion)) && (
+                {(msg.requestId ||
+                  msg.agentMeta ||
+                  (msg.sources && msg.sources.length > 0) ||
+                  (msg.isError && msg.retryQuestion)) && (
                   <div className="flex flex-wrap items-center gap-2 px-1">
+                    {msg.sources && msg.sources.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSourcesMsgId(msg.id)}
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                          activeSourcesMsg?.id === msg.id
+                            ? "bg-blue-600 text-white"
+                            : "bg-slate-200/80 text-slate-600 hover:bg-blue-100 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                        }`}
+                      >
+                        Sources ({msg.sources.length})
+                      </button>
+                    )}
                     {msg.agentMeta?.mode === "agentic" && (
                       <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
                         Agentic RAG
@@ -507,6 +512,16 @@ export default function ChatInterface() {
           </div>
         </form>
       </section>
+
+      <SourcesPanel
+        sources={activeSourcesMsg?.sources}
+        question={activeSourcesMsg?.retryQuestion}
+        isStreaming={activeSourcesMsg?.isStreaming}
+        hasAssistantMessage={Boolean(latestAssistantMsg)}
+        isViewingOlderTurn={isViewingOlderTurn}
+        onSelectLatest={() => setSelectedSourcesMsgId(null)}
+      />
+      </div>
     </div>
   );
 }

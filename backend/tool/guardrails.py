@@ -27,7 +27,7 @@ from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 from langgraph.types import Command
 
-from config import get_settings
+from config import build_openrouter_extra_body, get_settings
 from logger.logger import SECRET_PATTERN_SPECS, log_stage, logging, redact_text
 from model.sources_models import SourceChunk
 from tool.rag_tool import (
@@ -628,18 +628,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "temperature": 0,
         "timeout": args.timeout,
     }
-    if "openrouter.ai" in base_url.lower():
-        raw_order = os.getenv("OPENROUTER_PROVIDER_ORDER", "").strip()
-        providers = [p.strip() for p in raw_order.split(",") if p.strip()] or [
-            "deepinfra",
-            "nebius",
-            "coreweave",
-            "parasail",
-        ]
-        model_kwargs["extra_body"] = {
-            "provider": {"order": providers, "require_parameters": True},
-            "reasoning": {"effort": "low"},
-        }
+    extra_body = build_openrouter_extra_body(
+        base_url,
+        require_parameters=True,
+        reasoning_effort="low",
+    )
+    if extra_body is not None:
+        model_kwargs["extra_body"] = extra_body
     llm = ChatOpenAI(**model_kwargs)
     _get_search_backend()
     tools = get_rag_tools(include_calculate=args.include_calculate)

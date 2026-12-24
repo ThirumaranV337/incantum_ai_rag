@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
@@ -26,6 +26,7 @@ from model.trace_models import AnswerCacheRecord, FeedbackRecord, OnlineEvalReco
 import routes.ask_router as ask_router
 from routes.ask_router import ask_question, claim_key, complete_key, pack_documents_by_budget, release_key
 from routes.rate_limit import limiter
+import routes.traces_router as traces_router
 
 
 class _FakeSession:
@@ -569,7 +570,13 @@ class TestAskAndHealthAPI(unittest.TestCase):
             }
         )
         with self.assertRaises(HTTPException) as ctx:
-            asyncio.run(ask_question(fake_request, question="What is Incantum AI?"))
+            asyncio.run(
+                ask_question(
+                    fake_request,
+                    background_tasks=BackgroundTasks(),
+                    question="What is Incantum AI?",
+                )
+            )
         self.assertEqual(ctx.exception.status_code, 500)
         self.assertEqual(ctx.exception.detail, "Missing request ID")
 
@@ -1398,7 +1405,7 @@ class TestObservabilityTracesAndLogging(unittest.TestCase):
             default_body,
             {
                 "provider": {
-                    "order": ["deepinfra", "nebius", "coreweave", "parasail"],
+                    "order": ["deepinfra", "parasail", "groq", "coreweave"],
                     "require_parameters": True,
                 },
                 "reasoning": {"effort": "low"},
@@ -1415,6 +1422,235 @@ class TestObservabilityTracesAndLogging(unittest.TestCase):
                     }
                 },
             )
+
+    def test_auto_live_eval_background_judge_rag_agentic_feedback_and_toggles(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "APP_ENV": "dev",
+                "AUTO_LIVE_EVAL_ENABLED": "false",
+                "AUTO_LIVE_EVAL_JUDGE_MODEL": "custom/judge-model",
+            },
+            clear=False,
+        ):
+            cfg = get_settings(env="dev")
+            self.assertFalse(cfg.auto_live_eval_enabled)
+            self.assertEqual(cfg.auto_live_eval_judge_model, "custom/judge-model")
+
+        engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        _ = (TraceSpanRecord, FeedbackRecord, AnswerCacheRecord, OnlineEvalRecord)
+        SQLModel.metadata.create_all(engine)
+
+        orig_vs = getattr(main.app.state, "vectorstore", None)
+        orig_rr = getattr(main.app.state, "reranker", None)
+        orig_settings = getattr(main.app.state, "settings", None)
+        orig_overrides = dict(main.app.dependency_overrides)
+
+        fake_doc = SimpleNamespace(
+            page_content="Incantum AI is based in Halcyon Bay.",
+            metadata={"file_name": "Incantum_AI_Synthetic_RAG_Dataset.pdf", "page": 2, "Header 1": "Overview"},
+        )
+        mock_reranker = MagicMock(spec=ask_router.HybridReranker)
+        mock_reranker.retrieve_with_timings.return_value = (
+            [fake_doc],
+            {"embed_ms": 5.0, "retrieve_ms": 3.0, "rerank_ms": 8.0, "top_score": 0.9, "min_score": 0.8, "score_spread": 0.1},
+        )
+        fake_vs = MagicMock()
+        fake_vs.similarity_search.return_value = [fake_doc]
+
+        mock_answer_llm = MagicMock()
+        mock_answer_llm.astream.side_effect = [
+            _async_chunk_iter([SimpleNamespace(content="Halcyon Bay.", usage_metadata={"input_tokens": 50, "output_tokens": 10, "total_tokens": 60})]),
+            _async_chunk_iter([SimpleNamespace(content="Disabled auto judge answer.", usage_metadata={"input_tokens": 50, "output_tokens": 10, "total_tokens": 60})]),
+        ]
+        fake_agent_llm = _FakeAgentChatModel(
+            [AIMessage(content="Agentic Halcyon Bay.", usage_metadata={"input_tokens": 70, "output_tokens": 12, "total_tokens": 82})]
+        )
+
+        mock_judge_llm = MagicMock()
+        mock_judge_llm.invoke.side_effect = [
+            SimpleNamespace(
+                content='{"correctness": 5, "groundedness": 5, "relevance": 5, "reason": "Grounded for bob@incantum.ai"}'
+            ),
+            SimpleNamespace(
+                content='{"correctness": 4, "groundedness": 5, "relevance": 4, "reason": "Agentic answer accurate"}'
+            ),
+            RuntimeError("temporary judge error"),
+            SimpleNamespace(
+                content='{"correctness": 2, "groundedness": 3, "relevance": 2, "reason": "Incomplete answer"}'
+            ),
+            SimpleNamespace(
+                content='{"correctness": 4, "groundedness": 4, "relevance": 5, "reason": "Manual batch scored 1"}'
+            ),
+            SimpleNamespace(
+                content='{"correctness": 5, "groundedness": 4, "relevance": 5, "reason": "Manual batch scored 2"}'
+            ),
+        ]
+
+        def _override_session():
+            with Session(engine) as session:
+                yield session
+
+        settings_obj = SimpleNamespace(
+            env="dev",
+            retriever_k=8,
+            candidate_k=30,
+            retrieval_mode="hybrid_rerank",
+            embedding_model="sentence-transformers/all-mpnet-base-v2",
+            reranker_model="cross-encoder/ms-marco-MiniLM-L-12-v2",
+            collection_name="incantum_company",
+            answer_cache_enabled=False,
+            answer_cache_ttl_seconds=0,
+            context_token_budget=900,
+            online_eval_sample_rate=1.0,
+            auto_live_eval_enabled=True,
+            auto_live_eval_judge_model="qwen/qwen3.8-27b",
+            alert_max_error_rate=0.50,
+            alert_max_p95_ms=5000.0,
+            alert_max_cost_per_query_usd=0.05,
+            alert_min_feedback_up_ratio=0.10,
+        )
+
+        try:
+            main.app.dependency_overrides[get_session] = _override_session
+            main.app.state.vectorstore = fake_vs
+            main.app.state.reranker = mock_reranker
+            main.app.state.settings = settings_obj
+
+            with (
+                patch.dict(
+                    os.environ,
+                    {"GROQ_API": "gsk_testvalidkey12345", "API_KEY": "test-app-api-key"},
+                    clear=False,
+                ),
+                patch.object(ask_router, "ChatOpenAI", MagicMock(return_value=mock_answer_llm)),
+                patch.object(ask_router, "run_guarded_agent") as mock_agent_runner,
+                patch.object(traces_router, "ChatOpenAI", MagicMock(return_value=mock_judge_llm)),
+            ):
+                from tool.guardrails import GuardedAgentResult
+
+                _ = fake_agent_llm
+                mock_agent_runner.return_value = GuardedAgentResult(
+                    answer="Agentic Halcyon Bay.",
+                    tokens_used=82,
+                    input_tokens=70,
+                    output_tokens=12,
+                    model_calls=1,
+                    tool_calls=1,
+                    token_budget_exceeded=False,
+                    messages=[],
+                    tools_used=["search_docs"],
+                    sources=[],
+                    timed_out=False,
+                )
+
+                client = TestClient(main.app)
+                auth = {"X-API-Key": "test-app-api-key"}
+
+                # 1. Standard /ask/ sampled -> background judge runs and scrubs PII in judge_reason
+                r_std = client.post("/ask/", params={"question": "Where is HQ?"}, headers=auth)
+                self.assertEqual(r_std.status_code, 200)
+                rid_std = r_std.headers["X-Request-ID"]
+
+                # 2. Agentic /ask/?agentic=true sampled -> background judge runs
+                r_agent = client.post(
+                    "/ask/",
+                    params={"question": "Agentic HQ lookup?", "agentic": "true"},
+                    headers=auth,
+                )
+                self.assertEqual(r_agent.status_code, 200)
+                rid_agent = r_agent.headers["X-Request-ID"]
+
+                with Session(engine) as s:
+                    rec_std = s.get(OnlineEvalRecord, rid_std)
+                    rec_agent = s.get(OnlineEvalRecord, rid_agent)
+                    self.assertIsNotNone(rec_std)
+                    self.assertIsNotNone(rec_agent)
+                    assert rec_std is not None and rec_agent is not None
+                    self.assertEqual(rec_std.judge_correctness, 5)
+                    self.assertEqual(rec_std.judge_groundedness, 5)
+                    self.assertEqual(rec_std.judge_model, "qwen/qwen3.8-27b")
+                    self.assertIn("[REDACTED_EMAIL]", rec_std.judge_reason or "")
+                    self.assertEqual(rec_agent.judge_correctness, 4)
+
+                # Idempotent guard: re-running background eval on already-scored record skips LLM call
+                calls_before = mock_judge_llm.invoke.call_count
+                self.assertFalse(traces_router.run_background_online_eval(rid_std, db_bind=engine))
+                self.assertEqual(mock_judge_llm.invoke.call_count, calls_before)
+
+                # 3. Positive feedback on unsampled trace does not create or judge OnlineEvalRecord
+                fb_up = client.post("/feedback/", json={"request_id": "req-up-only", "vote": "up"}, headers=auth)
+                self.assertEqual(fb_up.status_code, 201)
+                self.assertFalse(fb_up.json()["sampled"])
+                self.assertEqual(mock_judge_llm.invoke.call_count, calls_before)
+
+                # 4. Judge failure on down feedback fails gracefully, then next down feedback succeeds
+                fb_down_err = client.post(
+                    "/feedback/",
+                    json={"request_id": "req-down-fail", "vote": "down", "comment": "Bad"},
+                    headers=auth,
+                )
+                self.assertEqual(fb_down_err.status_code, 201)
+                self.assertTrue(fb_down_err.json()["sampled"])
+                with Session(engine) as s:
+                    failed_rec = s.get(OnlineEvalRecord, "req-down-fail")
+                    self.assertIsNotNone(failed_rec)
+                    assert failed_rec is not None
+                    self.assertIsNone(failed_rec.judge_correctness)
+
+                fb_down_ok = client.post(
+                    "/feedback/",
+                    json={"request_id": "req-down-ok", "vote": "down"},
+                    headers=auth,
+                )
+                self.assertEqual(fb_down_ok.status_code, 201)
+                with Session(engine) as s:
+                    ok_rec = s.get(OnlineEvalRecord, "req-down-ok")
+                    self.assertIsNotNone(ok_rec)
+                    assert ok_rec is not None
+                    self.assertEqual(ok_rec.judge_correctness, 2)
+                    self.assertEqual(ok_rec.feedback_vote, "down")
+
+                # 5. Disabled auto_live_eval_enabled skips background call, manual /traces/score-samples scores it
+                settings_obj.auto_live_eval_enabled = False
+                calls_before_disabled = mock_judge_llm.invoke.call_count
+                r_disabled = client.post("/ask/", params={"question": "Disabled auto eval?"}, headers=auth)
+                self.assertEqual(r_disabled.status_code, 200)
+                rid_disabled = r_disabled.headers["X-Request-ID"]
+                self.assertEqual(mock_judge_llm.invoke.call_count, calls_before_disabled)
+
+                manual = client.post("/traces/score-samples", params={"limit": 5}, headers=auth)
+                self.assertEqual(manual.status_code, 200)
+                self.assertEqual(manual.json()["scored"], 2)  # req-down-fail + rid_disabled
+
+                with Session(engine) as s:
+                    scored_later = s.get(OnlineEvalRecord, rid_disabled)
+                    self.assertIsNotNone(scored_later)
+                    assert scored_later is not None
+                    self.assertIsNotNone(scored_later.judge_correctness)
+
+                # Missing GROQ_API in background fails gracefully
+                with patch.dict(os.environ, {"GROQ_API": ""}, clear=False):
+                    self.assertFalse(traces_router.run_background_online_eval("missing-id", db_bind=engine))
+
+                # 6. /traces/ and /traces/ui display judge scores
+                tr = client.get("/traces/", headers=auth)
+                self.assertEqual(tr.status_code, 200)
+                self.assertTrue(any(s["judge_correctness"] == 5 for s in tr.json()["sampled_evals"]))
+                ui = client.get("/traces/ui", headers=auth)
+                self.assertEqual(ui.status_code, 200)
+                self.assertIn("5 / 5 / 5", ui.text)
+        finally:
+            main.app.dependency_overrides.clear()
+            main.app.dependency_overrides.update(orig_overrides)
+            main.app.state.vectorstore = orig_vs
+            main.app.state.reranker = orig_rr
+            main.app.state.settings = orig_settings
+            engine.dispose()
 
 
 class _FakeAgentChatModel(BaseChatModel):
